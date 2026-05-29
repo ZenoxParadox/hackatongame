@@ -62,6 +62,7 @@ function loadLevel(idx) {
   GAME.state = { inputs: [], outputs: [], gates: [], wires: [] };
   GAME.mode = 'idle'; GAME.dragNew = GAME.dragGate = GAME.wiring = null;
   GAME.wasSolved = false; GAME.solvedShown = false; GAME.nextId = 1;
+  if (typeof FX !== 'undefined') FX.clear();
 
   for (var i = 0; i < lv.inputs.length; i++)
     GAME.state.inputs.push({ id: 'in' + i, name: lv.inputs[i], x: 0, y: 0, value: false });
@@ -86,6 +87,8 @@ function addGate(type, x, y) {
   y = Math.max(6, Math.min(H() - GH - 6, y));
   GAME.state.gates.push({ id: newId(), type: type, x: x, y: y });
   Audio8.play('place');
+  FX.burst(x + GW / 2, y + GH / 2, '#3bf08a', 10, 130);
+  FX.shake(3);
   recompute();
 }
 
@@ -107,6 +110,8 @@ function createWire(from, to) {
   if (from.node === to.node) return;
   GAME.state.wires.push({ id: 'w' + (GAME.nextId++), from: from, to: to });
   Audio8.play('connect');
+  var tp = portPos(GAME.state, to, 'in');
+  FX.spark(tp.x, tp.y, '#36e0ff');
   recompute();
 }
 
@@ -242,7 +247,7 @@ function onMove(e) {
   var p = ptrPos(e); GAME.ptr = p;
   if (dist(p.x, p.y, GAME.downPos.x, GAME.downPos.y) > 5) GAME.moved = true;
 
-  // hovers
+  // hovers (with edge-triggered hover blip)
   GAME.hoverGate = (GAME.mode === 'idle') ? hitGate(p.x, p.y) : null;
   GAME.hoverPalette = -1;
   if (GAME.mode === 'idle') {
@@ -251,6 +256,10 @@ function onMove(e) {
       if (p.x >= c.x && p.x <= c.x + c.w && p.y >= c.y && p.y <= c.y + c.h) GAME.hoverPalette = i;
     }
   }
+  if (GAME.hoverPalette !== GAME._lastHoverPal && GAME.hoverPalette >= 0) Audio8.play('hover');
+  if (GAME.hoverGate && GAME.hoverGate !== GAME._lastHoverGate) Audio8.play('hover');
+  GAME._lastHoverPal = GAME.hoverPalette;
+  GAME._lastHoverGate = GAME.hoverGate;
 
   if (GAME.mode === 'dragGate') {
     var g = GAME.dragGate.gate;
@@ -292,12 +301,19 @@ function onSolve() {
   var gates = GAME.state.gates.length;
   Store.recordSolve(GAME.level.id, gates);
   var perfect = gates <= GAME.level.par;
+
+  // celebrate on the board before the modal covers it
+  FX.flash(0.7); FX.shake(16);
+  GAME.state.outputs.forEach(function (o) { FX.burst(o.x, o.y, '#36e0ff', 26, 240); });
+  var b = boardRect(W(), H());
+  FX.burst(b.x + b.w / 2, b.h / 2, '#3bf08a', 30, 280);
+
   $('win-title').textContent = perfect ? '★ PERFECT CIRCUIT ★' : 'CIRCUIT VERIFIED';
   $('win-stats').textContent = 'GATES USED: ' + gates + '   PAR: ' + GAME.level.par +
     (perfect ? '   (optimal!)' : '   (try to beat par!)');
   $('win-fact').textContent = GAME.level.fact;
   $('btn-next').style.display = (GAME.levelIdx < LEVELS.length - 1) ? '' : 'none';
-  $('win').classList.remove('hidden');
+  setTimeout(function () { $('win').classList.remove('hidden'); }, 850);
 }
 
 // ---------- screens / menu ----------
@@ -355,8 +371,13 @@ function bootSequence() {
 // ---------- main loop ----------
 function loop(now) {
   if (!$('game').classList.contains('hidden')) {
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    FX.step(now);
+    var o = FX.offset();
+    ctx.setTransform(dpr, 0, 0, dpr, o.x * dpr, o.y * dpr);
     Render.draw(ctx, W(), H(), now);
+    FX.draw(ctx);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    FX.drawFlash(ctx, W(), H());
     // cursor hint
     canvas.style.cursor = (GAME.mode === 'wiring') ? 'cell'
       : (GAME.hoverGate || GAME.hoverPalette >= 0) ? 'pointer' : 'crosshair';

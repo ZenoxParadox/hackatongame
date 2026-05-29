@@ -25,6 +25,7 @@ eval(fs.readFileSync('js/storage.js','utf8'));
 eval(fs.readFileSync('js/audio.js','utf8'));
 eval(fs.readFileSync('js/levels.js','utf8'));
 eval(fs.readFileSync('js/engine.js','utf8'));
+eval(fs.readFileSync('js/fx.js','utf8'));
 eval(fs.readFileSync('js/render.js','utf8'));
 eval(fs.readFileSync('js/game.js','utf8'));
 
@@ -70,7 +71,7 @@ ck('wire gate->out created', GAME.state.wires.length===2);
 
 // 4) it should now be solved & win triggered
 ck('NOT solved via mouse sim', GAME.verify.solved===true);
-ck('onSolve fired (win shown)', GAME.solvedShown===true && !els['win'].classList.contains('hidden'));
+ck('onSolve fired (solve latched)', GAME.solvedShown===true);
 
 // 5) input toggle via click (down+up no move) flips value
 GAME.solvedShown=true; // already solved

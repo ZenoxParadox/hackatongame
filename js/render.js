@@ -347,14 +347,18 @@ var Render = (function () {
            ev && ev.wireOn[w.id] ? COL.cyan : COL.greenDim);
     }
 
-    // wiring-in-progress preview
+    // wiring-in-progress preview (with snap-to-port magnetism)
     if (GAME.mode === 'wiring') {
       var src = portPos(state, GAME.wiring.from, 'out');
+      var tx = GAME.ptr.x, ty = GAME.ptr.y, snapped = false;
+      var snap = (typeof hitInputPort === 'function') ? hitInputPort(GAME.ptr.x, GAME.ptr.y) : null;
+      if (snap) { var sp = portPos(state, snap, 'in'); tx = sp.x; ty = sp.y; snapped = true; }
       ctx.save();
-      ctx.beginPath(); bezier(ctx, src.x, src.y, GAME.ptr.x, GAME.ptr.y);
-      ctx.strokeStyle = COL.magenta; ctx.lineWidth = 2;
-      ctx.setLineDash([6, 6]); ctx.shadowBlur = 10; ctx.shadowColor = COL.magenta;
+      ctx.beginPath(); bezier(ctx, src.x, src.y, tx, ty);
+      ctx.strokeStyle = snapped ? COL.cyan : COL.magenta; ctx.lineWidth = snapped ? 3 : 2;
+      ctx.setLineDash([6, 6]); ctx.shadowBlur = 12; ctx.shadowColor = ctx.strokeStyle;
       ctx.stroke(); ctx.restore();
+      if (snapped) pulseRing(ctx, tx, ty, COL.cyan, now, PORT_R);
     }
 
     drawPins(ctx, state, ev);
