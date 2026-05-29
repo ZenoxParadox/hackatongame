@@ -4,6 +4,8 @@ var Audio8 = (function () {
   var master = null;
   var musicGain = null;
   var sfxGain = null;
+  var drumGain = null;
+  var padGain = null;
   var muted = Store.isMuted();
   var musicTimer = null;
   var step = 0;
@@ -17,8 +19,16 @@ var Audio8 = (function () {
     master.connect(ctx.destination);
 
     musicGain = ctx.createGain();
-    musicGain.gain.value = 0.18;
+    musicGain.gain.value = 0.16;
     musicGain.connect(master);
+
+    padGain = ctx.createGain();
+    padGain.gain.value = 0.09;
+    padGain.connect(master);
+
+    drumGain = ctx.createGain();
+    drumGain.gain.value = 0.35;
+    drumGain.connect(master);
 
     sfxGain = ctx.createGain();
     sfxGain.gain.value = 0.5;
@@ -73,28 +83,83 @@ var Audio8 = (function () {
 
   function play(name) { if (ctx && SFX[name]) SFX[name](); }
 
-  // --- background music: a calm synthwave-ish loop ---
-  // Notes in Hz. A minor-ish progression, arpeggio + bass.
-  var BASS = [110, 110, 87.31, 98]; // A2 A2 F2 G2  (per bar)
-  var ARP = [
-    [220, 261.63, 329.63, 392],   // Am
-    [220, 261.63, 329.63, 392],
-    [174.61, 220, 261.63, 349.23],// F
-    [196, 246.94, 293.66, 392]    // G
+  // --- background music: a calm synthwave loop, Am - F - C - G ---
+  // 16-step loop, ~140 BPM 16ths. One chord per group of 4 steps.
+  var STEP_MS = 125;
+  var BASS = [55, 43.65, 65.41, 49];          // A1 F1 C2 G1 (sub)
+  var CHORD = [                                // arp/pad tones per chord
+    [220, 261.63, 329.63],                     // Am: A3 C4 E4
+    [174.61, 220, 261.63],                     // F : F3 A3 C4
+    [261.63, 329.63, 392.00],                  // C : C4 E4 G4
+    [196.00, 246.94, 293.66]                   // G : G3 B3 D4
   ];
-  var STEP_MS = 200; // 16th-ish
+  var ARP_ORDER = [0, 1, 2, 1];                // up-down within each chord
+
+  // soft kick: pitch-drop sine thump
+  function kick(delay) {
+    if (!ctx) return;
+    var t0 = ctx.currentTime + (delay || 0);
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(135, t0);
+    o.frequency.exponentialRampToValueAtTime(45, t0 + 0.12);
+    g.gain.setValueAtTime(0.9, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+    o.connect(g); g.connect(drumGain); o.start(t0); o.stop(t0 + 0.2);
+  }
+  // soft hi-hat: short filtered noise
+  function hat(delay, vol) {
+    if (!ctx) return;
+    var t0 = ctx.currentTime + (delay || 0);
+    var n = Math.floor(ctx.sampleRate * 0.03);
+    var buf = ctx.createBuffer(1, n, ctx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    var src = ctx.createBufferSource(); src.buffer = buf;
+    var f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000;
+    var g = ctx.createGain(); g.gain.value = vol || 0.18;
+    src.connect(f); f.connect(g); g.connect(drumGain); src.start(t0);
+  }
+  // sustained pad chord via lowpass-filtered detuned saws
+  function pad(freqs) {
+    if (!ctx) return;
+    var t0 = ctx.currentTime;
+    var f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400; f.Q.value = 2;
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(1.0, t0 + 0.25);
+    g.gain.linearRampToValueAtTime(0.0001, t0 + 1.9);
+    f.connect(g); g.connect(padGain);
+    for (var i = 0; i < freqs.length; i++) {
+      var o = ctx.createOscillator(); o.type = 'sawtooth';
+      o.frequency.value = freqs[i]; o.detune.value = (i - 1) * 6;
+      o.connect(f); o.start(t0); o.stop(t0 + 2.0);
+    }
+  }
 
   function tick() {
     if (!ctx) return;
-    var bar = Math.floor(step / 4) % 4;
+    var ci = Math.floor(step / 4) % 4;   // chord index
     var beat = step % 4;
-    // bass on each beat
-    tone(BASS[bar], 0.22, 'triangle', musicGain, 0.55, null, 0);
-    // arpeggio
-    var arp = ARP[bar][beat];
-    tone(arp, 0.16, 'square', musicGain, 0.30, null, 0);
-    // sparkle on top occasionally
-    if (beat === 2) tone(ARP[bar][1] * 2, 0.12, 'square', musicGain, 0.12, null, 0.1);
+
+    // drums: four-on-the-floor kick, offbeat hats
+    if (beat === 0) kick(0);
+    hat(0, beat === 0 ? 0.10 : 0.16);
+
+    // bass: root on the beat, octave pulse on the &
+    if (beat === 0) tone(BASS[ci], 0.26, 'triangle', musicGain, 0.6);
+    if (beat === 2) tone(BASS[ci] * 2, 0.14, 'triangle', musicGain, 0.28);
+
+    // arpeggio (square, the retro lead)
+    var arp = CHORD[ci][ARP_ORDER[beat]];
+    tone(arp, 0.14, 'square', musicGain, 0.26);
+
+    // pad on each chord change
+    if (beat === 0) pad(CHORD[ci]);
+
+    // sparkle octave-up on the last beat of every other chord
+    if (beat === 3 && (ci % 2 === 1)) tone(CHORD[ci][2] * 2, 0.12, 'square', musicGain, 0.10, null, 0.06);
+
     step = (step + 1) % 16;
   }
 
