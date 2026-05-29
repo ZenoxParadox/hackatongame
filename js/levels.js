@@ -35,7 +35,7 @@ var LEVELS = [
     goal: 'Light the lamp ONLY when both switches are ON. (Four cases now!)',
     desc: 'Two switches = four cases. AND outputs 1 only when both inputs are 1.',
     inputs: ['A', 'B'], sources: [], outputs: ['LAMP'],
-    gates: ['AND', 'OR', 'NOT'], par: 1,
+    gates: ['AND'], par: 1,
     fn: function (i) { return [i[0] && i[1]]; },
     fact: 'AND asks "are BOTH true?". CPUs use it constantly to check several conditions at once.'
   },
@@ -44,7 +44,7 @@ var LEVELS = [
     goal: 'Light the lamp when AT LEAST ONE switch is ON.',
     desc: 'OR outputs 1 when at least one input is 1.',
     inputs: ['A', 'B'], sources: [], outputs: ['LAMP'],
-    gates: ['AND', 'OR', 'NOT'], par: 1,
+    gates: ['OR'], par: 1,
     fn: function (i) { return [i[0] || i[1]]; },
     fact: 'OR asks "is at least one true?". With AND and NOT, OR lets you express ANY logical rule that exists.'
   },
@@ -53,7 +53,7 @@ var LEVELS = [
     goal: 'Light the lamp in every case EXCEPT when both switches are ON.',
     desc: 'NAND = NOT(AND). Build it from an AND and a NOT.',
     inputs: ['A', 'B'], sources: [], outputs: ['LAMP'],
-    gates: ['AND', 'OR', 'NOT'], par: 2,
+    gates: ['AND', 'NOT'], par: 2,
     fn: function (i) { return [!(i[0] && i[1])]; },
     fact: 'NAND is "universal": you can build EVERY other gate from NANDs alone. Many real chips are mostly NAND gates.'
   },
@@ -80,7 +80,7 @@ var LEVELS = [
     goal: 'Add two bits: light SUM when the switches differ, light CARRY when both are ON.',
     desc: 'SUM = A XOR B, CARRY = A AND B. Two lamps at once.',
     inputs: ['A', 'B'], sources: [], outputs: ['SUM', 'CARRY'],
-    gates: ['AND', 'OR', 'NOT', 'XOR'], par: 2,
+    gates: ['AND', 'XOR'], par: 2,
     fn: function (i) { return [i[0] !== i[1], i[0] && i[1]]; },
     fact: 'This is real binary addition: 1+1 = 10 (sum 0, carry 1). Chain these and you can add any two numbers — you built arithmetic.'
   },
@@ -89,7 +89,7 @@ var LEVELS = [
     goal: 'Add THREE bits (A, B, carry-in). Light the SUM lamp and the carry-out lamp.',
     desc: 'The core of a CPU adder: SUM and Cout for A + B + Cin.',
     inputs: ['A', 'B', 'Cin'], sources: [], outputs: ['SUM', 'Cout'],
-    gates: ['AND', 'OR', 'NOT', 'XOR'], par: 5,
+    gates: ['AND', 'OR', 'XOR'], par: 5,
     fn: function (i) {
       var s = (i[0] ? 1 : 0) + (i[1] ? 1 : 0) + (i[2] ? 1 : 0);
       return [(s & 1) === 1, s >= 2];
