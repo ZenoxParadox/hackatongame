@@ -174,7 +174,7 @@ function loadLevel(idx) {
   show('game');      // reveal first so the canvas has real dimensions...
   resize();          // ...then size the backing store + lay out pins
   recompute();
-  Audio8.startMusic();
+  Audio8.startMusic('game');
 }
 
 // ---------- step-by-step coach (first two levels) ----------
@@ -277,7 +277,6 @@ function addGate(type, x, y) {
   y = Math.max(6, Math.min(H() - GH - 6, y));
   GAME.state.gates.push({ id: newId(), type: type, x: x, y: y });
   Audio8.play('place');
-  Audio8.nextVariation();
   FX.burst(x + GW / 2, y + GH / 2, '#3bf08a', 10, 130);
   FX.shake(3);
   recompute();
@@ -509,7 +508,7 @@ function onSolve() {
 }
 
 // ---------- screens / menu ----------
-function gotoMenu() { $('win').classList.add('hidden'); show('menu'); Audio8.startMusic(); }
+function gotoMenu() { $('win').classList.add('hidden'); show('menu'); Audio8.startMusic('menu'); }
 
 function buildLevelSelect() {
   var grid = $('level-grid'); grid.innerHTML = '';
@@ -589,7 +588,7 @@ window.addEventListener('load', function () {
 
   bootSequence();
 
-  $('boot-start').onclick = function () { Audio8.init(); Audio8.startMusic(); show('menu'); };
+  $('boot-start').onclick = function () { Audio8.init(); Audio8.startMusic('menu'); show('menu'); };
   $('btn-play').onclick = function () { Audio8.init(); loadLevel(firstUnsolved()); };
   $('btn-levels').onclick = function () { Audio8.init(); buildLevelSelect(); show('levelselect'); };
   $('btn-how').onclick = function () { show('how'); };

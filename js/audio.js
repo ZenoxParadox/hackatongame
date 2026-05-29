@@ -83,24 +83,31 @@ var Audio8 = (function () {
 
   function play(name) { if (ctx && SFX[name]) SFX[name](); }
 
-  // --- background music: a calm synthwave loop, Am - F - C - G ---
-  // 16-step loop, ~140 BPM 16ths. One chord per group of 4 steps.
-  var STEP_MS = 125;
-  var BASS = [55, 43.65, 65.41, 49];          // A1 F1 C2 G1 (sub)
-  var CHORD = [                                // arp/pad tones per chord
-    [220, 261.63, 329.63],                     // Am: A3 C4 E4
-    [174.61, 220, 261.63],                     // F : F3 A3 C4
-    [261.63, 329.63, 392.00],                  // C : C4 E4 G4
-    [196.00, 246.94, 293.66]                   // G : G3 B3 D4
-  ];
-  // evolving variants — the loop morphs over time and on each gate placed
-  var VARIANTS = [
-    { arp: [0, 1, 2, 1], kick: [1, 0, 0, 0], hat: 'all',  pad: true,  lead: false, prog: [0, 1, 2, 3] }, // calm
-    { arp: [0, 2, 1, 2], kick: [1, 0, 1, 0], hat: 'all',  pad: true,  lead: false, prog: [0, 1, 2, 3] }, // driving
-    { arp: [2, 1, 0, 1], kick: [1, 0, 0, 0], hat: 'back', pad: true,  lead: true,  prog: [0, 3, 1, 3] }, // melodic
-    { arp: [0, 1, 2, 0], kick: [1, 0, 1, 1], hat: 'all',  pad: false, lead: true,  prog: [0, 2, 3, 1] }  // sparse+busy
-  ];
-  var variant = 0, loopCount = 0;
+  // --- two distinct background themes: one for menus, one for gameplay ---
+  // 16-step loops (4 chords x 4 beats). Each theme is one coherent piece.
+  var THEMES = {
+    // MENU: slow, dreamy, pad-forward with a soft high lead. Am - F - C - G.
+    menu: {
+      step: 185,
+      bass:  [55, 43.65, 65.41, 49],            // A1 F1 C2 G1
+      chord: [[220, 261.63, 329.63],            // Am
+              [174.61, 220, 261.63],            // F
+              [261.63, 329.63, 392.00],         // C
+              [196.00, 246.94, 293.66]],        // G
+      arp: [0, 2, 1, 2], kick: [1, 0, 0, 0], hat: 'off', pad: true, lead: true
+    },
+    // GAME: faster, steadier groove, four-on-floor-ish + hats, no lead. Am - F - G - Am.
+    game: {
+      step: 120,
+      bass:  [55, 43.65, 49, 55],               // A1 F1 G1 A1
+      chord: [[220, 261.63, 329.63],            // Am
+              [174.61, 220, 261.63],            // F
+              [196.00, 246.94, 293.66],         // G
+              [220, 261.63, 329.63]],           // Am
+      arp: [0, 1, 2, 1], kick: [1, 0, 1, 0], hat: 'all', pad: true, lead: false
+    }
+  };
+  var currentTheme = 'menu';
 
   // soft kick: pitch-drop sine thump
   function kick(delay) {
@@ -146,48 +153,42 @@ var Audio8 = (function () {
 
   function tick() {
     if (!ctx) return;
-    var V = VARIANTS[variant];
-    var slot = Math.floor(step / 4) % 4;
-    var ci = V.prog[slot];               // chord index (progression varies per variant)
+    var T = THEMES[currentTheme];
+    var ci = Math.floor(step / 4) % 4;   // chord index (one per group of 4 steps)
     var beat = step % 4;
 
     // drums
-    if (V.kick[beat]) kick(0);
-    if (V.hat === 'all') hat(0, beat === 0 ? 0.10 : 0.16);
-    else if (V.hat === 'back' && (beat === 1 || beat === 3)) hat(0, 0.14);
+    if (T.kick[beat]) kick(0);
+    if (T.hat === 'all') hat(0, beat === 0 ? 0.10 : 0.16);
+    else if (T.hat === 'back' && (beat === 1 || beat === 3)) hat(0, 0.14);
 
     // bass: root on the beat, octave pulse on the &
-    if (beat === 0) tone(BASS[ci], 0.26, 'triangle', musicGain, 0.6);
-    if (beat === 2) tone(BASS[ci] * 2, 0.14, 'triangle', musicGain, 0.28);
+    if (beat === 0) tone(T.bass[ci], 0.26, 'triangle', musicGain, 0.6);
+    if (beat === 2) tone(T.bass[ci] * 2, 0.14, 'triangle', musicGain, 0.28);
 
-    // arpeggio (square, the retro lead)
-    tone(CHORD[ci][V.arp[beat]], 0.14, 'square', musicGain, 0.26);
+    // arpeggio (square, the retro lead voice)
+    tone(T.chord[ci][T.arp[beat]], 0.14, 'square', musicGain, 0.26);
 
     // pad on each chord change
-    if (beat === 0 && V.pad) pad(CHORD[ci]);
+    if (beat === 0 && T.pad) pad(T.chord[ci]);
 
-    // melodic lead on top for some variants
-    if (V.lead && beat === 0) tone(CHORD[ci][2] * 2, 0.5, 'triangle', musicGain, 0.12);
-    if (V.lead && beat === 3) tone(CHORD[ci][1] * 2, 0.18, 'square', musicGain, 0.10, null, 0.06);
+    // soft high lead (menu theme only)
+    if (T.lead && beat === 0) tone(T.chord[ci][2] * 2, 0.6, 'triangle', musicGain, 0.13);
+    if (T.lead && beat === 3) tone(T.chord[ci][1] * 2, 0.22, 'square', musicGain, 0.09, null, 0.06);
 
     step = (step + 1) % 16;
-    if (step === 0) {
-      loopCount++;
-      if (loopCount % 2 === 0) variant = (variant + 1) % VARIANTS.length; // drift every 2 bars
-    }
   }
 
-  // called when the player places a gate — nudges the music to a new variant
-  function nextVariation() {
-    if (!ctx) return;
-    variant = (variant + 1) % VARIANTS.length;
-  }
-
-  function startMusic() {
-    if (!ctx || musicTimer) return;
+  // start (or switch to) a theme: 'menu' or 'game'
+  function startMusic(theme) {
+    theme = theme || currentTheme;
+    if (!ctx) { currentTheme = theme; return; }
+    if (musicTimer && theme === currentTheme) return; // already playing this one
+    currentTheme = theme;
+    if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
     step = 0;
     tick();
-    musicTimer = setInterval(tick, STEP_MS);
+    musicTimer = setInterval(tick, THEMES[theme].step);
   }
   function stopMusic() { if (musicTimer) { clearInterval(musicTimer); musicTimer = null; } }
 
@@ -199,7 +200,7 @@ var Audio8 = (function () {
 
   return {
     init: init, play: play,
-    startMusic: startMusic, stopMusic: stopMusic, nextVariation: nextVariation,
+    startMusic: startMusic, stopMusic: stopMusic,
     setMuted: setMuted, toggleMute: toggleMute,
     isMuted: function () { return muted; }
   };
