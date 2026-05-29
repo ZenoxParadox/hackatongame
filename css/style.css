@@ -104,6 +104,8 @@ html, body {
 h2 { font-size: 28px; color: var(--cyan); text-shadow: 0 0 10px var(--cyan); margin-bottom: 6px; }
 
 .menu-btns { display: flex; flex-direction: column; gap: 16px; }
+.menu-row { display: flex; gap: 16px; justify-content: center; margin-top: 18px; }
+.big-btn.small { font-size: 12px; padding: 12px 18px; }
 
 .big-btn {
   font-family: inherit; font-size: 16px;
@@ -188,6 +190,7 @@ h2 { font-size: 28px; color: var(--cyan); text-shadow: 0 0 10px var(--cyan); mar
   border-top: 2px solid var(--green-dim); background: var(--panel);
   color: var(--amber); min-height: 34px;
 }
+#level-desc:empty { display: none; }
 
 /* Win overlay */
 .overlay { background: rgba(0,0,0,0.82); z-index: 50; }

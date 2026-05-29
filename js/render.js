@@ -221,25 +221,20 @@ var Render = (function () {
     ctx.restore();
   }
 
-  // the output: YOUR lamp + a TARGET lamp to match, side by side.
+  // the output: just YOUR lamp. A green/red ring shows if it's right for the
+  // current switches; the GOAL itself lives in the (static) case strip up top.
   function drawLamp(ctx, o, on, want, wired) {
-    var yx = o.x + 30, gx = o.x + 86, cy = o.y;
-    label(ctx, o.name, (yx + gx) / 2, cy - 28, 8, COL.cyan);
-    bulb(ctx, yx, cy, on, false);
-    label(ctx, 'YOURS', yx, cy + 26, 7, COL.cyan);
-    if (want !== undefined && want !== null) {
-      bulb(ctx, gx, cy, !!want, true);
-      label(ctx, 'GOAL', gx, cy + 26, 7, '#ffe07a');
-      if (!wired) {
-        // not connected yet — stay consistent with the (red) case strip
-        label(ctx, '?', (yx + gx) / 2, cy, 12, COL.greenDim);
-        label(ctx, 'connect me', (yx + gx) / 2, cy + 40, 7, COL.amber);
-      } else {
-        var ok = (!!on === !!want);
-        label(ctx, ok ? '=' : '≠', (yx + gx) / 2, cy, 12, ok ? COL.green : COL.red);
-        label(ctx, ok ? '✓ match' : '✗ differ', (yx + gx) / 2, cy + 40, 7, ok ? COL.green : COL.red);
-      }
+    var cx = o.x + 34, cy = o.y;
+    bulb(ctx, cx, cy, on, false);
+    if (wired && want !== undefined && want !== null) {
+      var ok = (!!on === !!want);
+      ctx.save();
+      ctx.strokeStyle = ok ? COL.green : COL.red; ctx.lineWidth = 3;
+      ctx.shadowBlur = 14; ctx.shadowColor = ctx.strokeStyle;
+      ctx.beginPath(); ctx.arc(cx, cy, 22, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
     }
+    label(ctx, o.name, cx, cy + 30, 8, COL.cyan);
     port(ctx, o.x, o.y, on, COL.cyan);
   }
 
@@ -430,72 +425,70 @@ var Render = (function () {
         pulseRing(ctx, c.x + c.w / 2, c.y + c.h / 2, COL.green, now, 26);
       }
     }
-    // first two levels only: teach the wiring control + pulse the sources
+    // first two levels only: pulse the sources to invite the first wire
     if (GAME.levelIdx <= 1 && state.wires.length === 0) {
       for (i = 0; i < state.inputs.length; i++)
         pulseRing(ctx, state.inputs[i].x, state.inputs[i].y, COL.magenta, now, PORT_R);
-      var b = boardRect(W, H);
-      label(ctx, 'click a ◉ port, then another ◉, to run a wire', b.x + b.w / 2, 92, 10, COL.cyan);
     }
-    // intro level: once wired but still off, nudge them to flip the switch ON
+    // intro level: once wired but still off, pulse the switch to invite a flip
     if (level.live && state.wires.length > 0) {
       var off = state.inputs.filter(function (p) { return !p.fixed && !p.value; });
       for (i = 0; i < off.length; i++) pulseRing(ctx, off[i].x, off[i].y, COL.amber, now, PORT_R);
-      if (off.length) {
-        var b2 = boardRect(W, H);
-        label(ctx, 'now flip the switch ON!', b2.x + b2.w / 2, 92, 10, COL.amber);
-      }
     }
   }
 
-  // the case strip: one LED per switch-setting, fills green as you solve each.
-  // Replaces the old truth-table panel — lives in the game area.
+  // the case strip = the fixed GOAL. Each case shows the lamp state it WANTS
+  // (● ON / ○ OFF); it glows green once your circuit matches it. A cyan cursor
+  // marks the case your switches are currently on (it moves as you flip).
   function drawCaseStrip(ctx, W, H, state, verifyRes) {
     var live = GAME.level && GAME.level.live;
     var vars = state.inputs.filter(function (p) { return !p.fixed; });
     var n = vars.length, total = live ? 1 : (1 << n);
+    var no = state.outputs.length;
     var b = boardRect(W, H);
-    var ledW = 18, gap = 16, cell = ledW + gap;
-    var stripW = total * cell - gap;
+    var cell = 40;
+    var stripW = total * cell - (cell - 30);
     var sx = b.x + (b.w - stripW) / 2;
-    var y = 36;
-    // current switch setting -> which case is "you are here"
     var cur = 0;
     if (!live) for (var k = 0; k < n; k++) if (vars[k].value) cur |= 1 << (n - 1 - k);
     var okCount = 0;
     for (var q = 0; q < total; q++) if (verifyRes && verifyRes.rows[q] && verifyRes.rows[q].ok) okCount++;
     var allOk = verifyRes && verifyRes.solved;
+    var hasCircuit = state.gates.length > 0 || state.wires.length > 0;
 
-    var title = live
-      ? (allOk ? '★ LAMP LIT! ★' : 'light the lamp (wire it, then flip the switch ON)')
-      : (total === 1
-          ? (allOk ? '★ SOLVED ★' : 'make the lamp match the goal')
-          : (allOk ? ('★ ALL ' + total + ' CASES SOLVED ★') : ('CASES — turn ALL green   ' + okCount + ' / ' + total)));
+    var title = allOk ? '★ SOLVED ★' : (live ? 'THE GOAL' : 'THE GOAL    ' + okCount + ' / ' + total);
     label(ctx, title, b.x + b.w / 2, 18, 9, allOk ? COL.green : COL.amber);
 
+    var r = no > 1 ? 5 : 7, lampCY = 42;
     for (var i = 0; i < total; i++) {
-      var rx = sx + i * cell;
-      var ok = verifyRes && verifyRes.rows[i] && verifyRes.rows[i].ok;
-      ctx.save();
-      ctx.shadowBlur = ok ? 12 : 3; ctx.shadowColor = ok ? COL.green : COL.red;
-      ctx.fillStyle = ok ? COL.green : COL.panel;
-      ctx.strokeStyle = ok ? COL.green : COL.red; ctx.lineWidth = 2;
-      ctx.fillRect(rx, y, ledW, ledW); ctx.strokeRect(rx, y, ledW, ledW);
+      var cx = sx + i * cell + 15;
+      var row = verifyRes && verifyRes.rows[i];
+      var ok = row && row.ok;
+      var wrong = row && !ok && hasCircuit;
+      var exp = row ? row.expected : [];
+      // cyan cursor marks the case your switches are on right now
       if (i === cur) {
-        ctx.strokeStyle = COL.cyan; ctx.lineWidth = 2; ctx.shadowBlur = 10; ctx.shadowColor = COL.cyan;
-        ctx.strokeRect(rx - 5, y - 5, ledW + 10, ledW + 10);
+        ctx.save();
+        ctx.strokeStyle = COL.cyan; ctx.lineWidth = 2; ctx.shadowBlur = 8; ctx.shadowColor = COL.cyan;
+        ctx.strokeRect(cx - 15, 24, 30, 40);
+        ctx.restore();
       }
-      ctx.restore();
-      // switch-pattern label under each case (e.g. 01) so they map to the switches
-      if (n > 0 && !live) {
-        var pat = '';
-        for (var bb = 0; bb < n; bb++) pat += ((i >> (n - 1 - bb)) & 1) ? '1' : '0';
-        label(ctx, pat, rx + ledW / 2, y + ledW + 11, 6, i === cur ? COL.cyan : COL.greenDim);
+      // the desired lamp state(s) for this case — a tiny lamp, lit or dark
+      for (var j = 0; j < no; j++) {
+        var dy = lampCY + (j - (no - 1) / 2) * (r * 2 + 3);
+        var litWanted = !!exp[j];
+        ctx.save();
+        ctx.lineWidth = 2;
+        if (litWanted) { ctx.fillStyle = '#ffe680'; ctx.shadowBlur = 10; ctx.shadowColor = COL.amber;
+          ctx.beginPath(); ctx.arc(cx, dy, r, 0, Math.PI * 2); ctx.fill(); }
+        else { ctx.strokeStyle = COL.greenDim;
+          ctx.beginPath(); ctx.arc(cx, dy, r, 0, Math.PI * 2); ctx.stroke(); }
+        ctx.restore();
       }
+      // matched? ✓ / ✗ below (only once you've wired the lamp)
+      var mark = ok ? '✓' : (wrong ? '✗' : '');
+      if (mark) label(ctx, mark, cx, 58, 9, ok ? COL.green : COL.red);
     }
-    if (total > 1)
-      label(ctx, 'each box = one switch setting · cyan = where you are · flip switches to visit them all',
-            b.x + b.w / 2, y + ledW + 26, 6, COL.greenDim);
   }
 
   function draw(ctx, W, H, now) {
@@ -539,14 +532,6 @@ var Render = (function () {
     drawPalette(ctx, H, level);
     drawCaseStrip(ctx, W, H, state, GAME.verify);
     drawHints(ctx, W, H, now);
-
-    // persistent wire legend (answers "why do lines light up?")
-    var lx = PALETTE_W + 14, ly = H - 22;
-    ctx.save();
-    ctx.strokeStyle = COL.cyan; ctx.lineWidth = 3; ctx.shadowBlur = 8; ctx.shadowColor = COL.cyan;
-    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 26, ly); ctx.stroke();
-    ctx.restore();
-    label(ctx, 'glowing wire = ON (a 1).  dim wire = OFF (a 0)', lx + 34, ly, 8, COL.greenDim, 'left');
 
     // ghost gate being dragged from palette
     if (GAME.mode === 'dragNew') {

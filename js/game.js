@@ -153,7 +153,7 @@ function loadLevel(idx) {
 
   $('hud-level').textContent = 'LVL ' + (idx + 1);
   $('hud-name').textContent = lv.name;
-  $('level-desc').textContent = 'GOAL: ' + lv.goal;
+  $('level-desc').textContent = '';     // goal now lives visually in the case strip
   $('coach').classList.add('hidden');   // no tutorial — the levels teach themselves
   show('game');      // reveal first so the canvas has real dimensions...
   resize();          // ...then size the backing store + lay out pins
