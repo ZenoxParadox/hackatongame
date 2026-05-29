@@ -592,7 +592,6 @@ var Render = (function () {
     ctx.fillStyle = col; ctx.shadowBlur = 18; ctx.shadowColor = col; ctx.fill();
     ctx.fillStyle = '#fff'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(tipX, y, 2, 0, 6.29); ctx.fill();
     ctx.restore();
-    label(ctx, 'TIME', x0 - 6, y, 7, COL.greenDim, 'right');
   }
 
   // on-board controls: RUN sits with the goal (top); RESET sits with the board.
