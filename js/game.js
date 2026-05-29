@@ -180,33 +180,109 @@ function cineStars(c, W, H, now) {
   }
   c.restore();
 }
+var DCOL = { body: '#ff2e88', edge: '#7a0f3f', glow: '#ff8fbe', far: '#b81e5e', jaw: '#c01f63', claw: '#ffd1e6' };
+function cineWing(c, x, y, t, near) {
+  var flap = Math.sin(t / 130);
+  var up = -64 - flap * 34;
+  c.save(); c.translate(x, y);
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.lineTo(-26, up);
+  c.lineTo(-68, up + 22 + flap * 12);
+  c.lineTo(-98, up + 60);
+  c.lineTo(-58, 6);
+  c.lineTo(-18, 12);
+  c.closePath();
+  c.fillStyle = near ? DCOL.body : DCOL.far; c.globalAlpha = near ? 0.92 : 0.6;
+  c.shadowBlur = 12; c.shadowColor = DCOL.body; c.fill(); c.globalAlpha = 1;
+  c.strokeStyle = DCOL.edge; c.lineWidth = 2;
+  [[-26, up], [-68, up + 22], [-98, up + 60]].forEach(function (p) {
+    c.beginPath(); c.moveTo(0, 0); c.lineTo(p[0], p[1]); c.stroke();
+  });
+  c.restore();
+}
+function cineLeg(c, p) {
+  var lx = p.x, ly = p.y + p.w - 2;
+  c.save(); c.strokeStyle = DCOL.edge; c.lineWidth = 5; c.shadowBlur = 8; c.shadowColor = DCOL.body;
+  c.beginPath(); c.moveTo(lx, ly); c.lineTo(lx - 7, ly + 22); c.lineTo(lx + 5, ly + 34); c.stroke();
+  c.strokeStyle = DCOL.claw; c.lineWidth = 2; c.shadowBlur = 0;
+  for (var k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(lx + 5, ly + 34); c.lineTo(lx + 5 + k * 5, ly + 41); c.stroke(); }
+  c.restore();
+}
+function cineHead(c, x, y, ang, t) {
+  c.save(); c.translate(x, y); c.rotate(ang); c.shadowBlur = 14; c.shadowColor = DCOL.body;
+  // upper skull + snout
+  c.fillStyle = DCOL.body;
+  c.beginPath(); c.moveTo(-16, -16); c.lineTo(34, -9); c.lineTo(46, -1); c.lineTo(16, 3); c.lineTo(-16, 9); c.closePath(); c.fill();
+  c.strokeStyle = DCOL.edge; c.lineWidth = 2; c.stroke();
+  // lower jaw (opens/closes)
+  var open = 4 + (Math.sin(t / 200) + 1) * 7;
+  c.fillStyle = DCOL.jaw;
+  c.beginPath(); c.moveTo(-12, 8); c.lineTo(32, 1 + open); c.lineTo(12, 11 + open); c.lineTo(-14, 13); c.closePath(); c.fill(); c.stroke();
+  // teeth
+  c.fillStyle = '#fff'; c.shadowBlur = 0;
+  for (var tx = 6; tx < 34; tx += 9) { c.beginPath(); c.moveTo(tx, 0); c.lineTo(tx + 3, 6); c.lineTo(tx + 6, 0); c.closePath(); c.fill(); }
+  // horns
+  c.fillStyle = DCOL.edge; c.shadowBlur = 8; c.shadowColor = DCOL.body;
+  c.beginPath(); c.moveTo(-8, -13); c.lineTo(-26, -34); c.lineTo(-2, -15); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(2, -13); c.lineTo(-12, -40); c.lineTo(8, -16); c.closePath(); c.fill();
+  // eye
+  c.fillStyle = '#fff'; c.shadowBlur = 12; c.shadowColor = '#fff';
+  c.beginPath(); c.arc(7, -5, 3.4, 0, 6.29); c.fill();
+  c.fillStyle = '#000'; c.shadowBlur = 0; c.beginPath(); c.arc(8, -5, 1.5, 0, 6.29); c.fill();
+  // fire breath
+  c.shadowBlur = 16; c.shadowColor = '#ffae00';
+  for (var f = 0; f < 16; f++) {
+    var fx = 46 + f * 10 + Math.random() * 7, fy = 4 + open * 0.5 + (Math.random() * 18 - 9);
+    c.globalAlpha = 1 - f / 16; c.fillStyle = f < 8 ? '#ffea00' : '#ff7b00';
+    c.beginPath(); c.arc(fx, fy, Math.max(1, 9 - f * 0.5), 0, 6.29); c.fill();
+  }
+  c.globalAlpha = 1; c.restore();
+}
 function cineDragon(c, hx, baseY, t) {
   c.save();
-  var col = '#ff2e88';
-  for (var s = 13; s >= 0; s--) {
-    var sx = hx - s * 24;
-    var sy = baseY + Math.sin(t / 280 + s * 0.5) * 34;
-    var r = Math.max(4, 15 - s * 0.7);
-    c.beginPath(); c.arc(sx, sy, r, 0, 6.29);
-    c.fillStyle = s === 0 ? '#ffd1e6' : col; c.shadowBlur = 14; c.shadowColor = col; c.fill();
+  var seg = 18, bodyLen = 380, pts = [];
+  for (var i = 0; i <= seg; i++) {
+    var u = i / seg;                       // 0 tail .. 1 head
+    var x = hx - (1 - u) * bodyLen;
+    var y = baseY + Math.sin(t / 280 + (1 - u) * 4.5) * 42 * (0.4 + 0.6 * (1 - u));
+    var w = Math.max(3, 3 + 17 * Math.sin(u * Math.PI * 0.82 + 0.18));  // thin tail, thick neck
+    pts.push({ x: x, y: y, w: w });
   }
-  var hy = baseY + Math.sin(t / 280) * 34;
-  var flap = Math.sin(t / 130) * 26;
-  c.fillStyle = col; c.shadowColor = col; c.shadowBlur = 12;
-  c.beginPath(); c.moveTo(hx - 28, hy); c.lineTo(hx - 64, hy - 34 - flap); c.lineTo(hx - 74, hy + 8); c.closePath(); c.fill();
-  c.fillStyle = '#fff'; c.beginPath(); c.arc(hx + 7, hy - 5, 2.5, 0, 6.29); c.fill();
-  // fire breath
-  for (var f = 0; f < 12; f++) {
-    var fx = hx + 18 + f * 9 + Math.random() * 6;
-    var fy = hy + (Math.random() * 12 - 6);
-    c.globalAlpha = 1 - f / 12; c.fillStyle = f < 6 ? '#ffea00' : '#ff7b00';
-    c.shadowColor = '#ffae00'; c.shadowBlur = 14;
-    c.beginPath(); c.arc(fx, fy, Math.max(1, 7 - f * 0.45), 0, 6.29); c.fill();
-  }
+  var sh = pts[Math.floor(seg * 0.78)];                 // shoulder
+  cineWing(c, sh.x, sh.y - 4, t, false);                // far wing (behind body)
+  // body ribbon
+  c.beginPath();
+  c.moveTo(pts[0].x, pts[0].y - pts[0].w);
+  for (i = 1; i <= seg; i++) c.lineTo(pts[i].x, pts[i].y - pts[i].w);
+  for (i = seg; i >= 0; i--) c.lineTo(pts[i].x, pts[i].y + pts[i].w);
+  c.closePath();
+  c.fillStyle = DCOL.body; c.shadowBlur = 16; c.shadowColor = DCOL.body; c.fill();
+  c.strokeStyle = DCOL.edge; c.lineWidth = 2; c.shadowBlur = 0; c.stroke();
+  // belly highlight
+  c.beginPath();
+  for (i = 0; i <= seg; i++) { var P = pts[i]; if (i === 0) c.moveTo(P.x, P.y + P.w * 0.4); else c.lineTo(P.x, P.y + P.w * 0.4); }
+  c.strokeStyle = DCOL.glow; c.lineWidth = 2; c.globalAlpha = 0.5; c.stroke(); c.globalAlpha = 1;
+  // back spikes
+  c.fillStyle = DCOL.edge;
+  for (i = 2; i <= seg - 1; i += 2) { var p = pts[i]; c.beginPath(); c.moveTo(p.x - 5, p.y - p.w); c.lineTo(p.x, p.y - p.w - 11); c.lineTo(p.x + 5, p.y - p.w); c.closePath(); c.fill(); }
+  // tail fin
+  var tl = pts[0]; c.fillStyle = DCOL.body; c.shadowBlur = 10; c.shadowColor = DCOL.body;
+  c.beginPath(); c.moveTo(tl.x, tl.y); c.lineTo(tl.x - 24, tl.y - 16); c.lineTo(tl.x - 14, tl.y); c.lineTo(tl.x - 24, tl.y + 16); c.closePath(); c.fill();
+  // legs
+  cineLeg(c, pts[Math.floor(seg * 0.48)]);
+  cineLeg(c, pts[Math.floor(seg * 0.64)]);
+  // near wing (in front of body)
+  cineWing(c, sh.x, sh.y - 4, t, true);
+  // head
+  var hd = pts[seg], nx = pts[seg - 1];
+  cineHead(c, hd.x, hd.y, Math.atan2(hd.y - nx.y, hd.x - nx.x), t);
   c.restore();
 }
 function cineEvents(e, prev, W, H) {
   function crossed(m) { return prev < m && e >= m; }
+  if (crossed(3500)) { Audio8.play('roar'); FX.shake(6); }      // dragon enters
+  if (crossed(10200)) { Audio8.play('roar'); }                  // and again mid-carnage
   if (crossed(4200)) { Audio8.play('boom'); FX.shake(8); }
   var barrage = [7100, 7800, 8500, 9200, 9900, 10600, 11300];
   for (var i = 0; i < barrage.length; i++) if (crossed(barrage[i])) {

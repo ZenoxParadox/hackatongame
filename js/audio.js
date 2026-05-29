@@ -82,6 +82,14 @@ var Audio8 = (function () {
       tone(70, 0.5, 'sawtooth', sfxGain, 0.4, 30);
       noise(0.45, 0.5);
     },
+    // dragon roar — layered low growl with grit + a snarl up at the end
+    roar: function () {
+      tone(115, 0.75, 'sawtooth', sfxGain, 0.42, 55);
+      tone(82, 0.85, 'sawtooth', sfxGain, 0.36, 48);
+      tone(58, 0.9, 'square', sfxGain, 0.26, 70);
+      tone(150, 0.4, 'sawtooth', sfxGain, 0.22, 240, 0.5); // snarl rising at the tail
+      noise(0.7, 0.28);
+    },
     // verdict when a RUN finishes with failures — a descending "wah-wah", distinct
     // from the short per-case buzz
     fail: function () {
