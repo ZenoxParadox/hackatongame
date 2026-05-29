@@ -72,7 +72,23 @@ let r=Engine.evalCircuit(s,[false]);
 check('cycle does not crash + flagged invalid', r.ok===false);
 
 // --- full adder par check exists ---
-check('all 9 levels present', LEVELS.length===9);
+check('all 10 levels present', LEVELS.length===10);
+
+// --- POWER level: fixed source, exactly ONE case ---
+L=levelById('power');
+s={inputs:[{id:'src0',name:'PWR',value:true,fixed:true}],outputs:[{id:'out0',name:'LAMP'}],gates:[],wires:[]};
+let pv=Engine.verify(s,L);
+check('power: 1 case before wiring', pv.rows.length===1);
+check('power: unsolved before wiring', pv.solved===false);
+s.wires.push({from:{node:'src0',port:'out'},to:{node:'out0',port:0}});
+check('power: solved after wiring source->lamp', Engine.verify(s,L).solved===true);
+
+// --- COPY level: one switch = two cases ---
+L=levelById('copy');
+s={inputs:[{id:'in0',name:'A',value:false,fixed:false}],outputs:[{id:'out0',name:'LAMP'}],gates:[],wires:[]};
+check('copy: two cases', Engine.verify(s,L).rows.length===2);
+s.wires.push({from:{node:'in0',port:'out'},to:{node:'out0',port:0}});
+check('copy: direct wire solves (lamp copies switch)', Engine.verify(s,L).solved===true);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

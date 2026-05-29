@@ -157,17 +157,22 @@ function loadLevel(idx) {
   GAME.wasSolved = false; GAME.solvedShown = false; GAME.nextId = 1;
   if (typeof FX !== 'undefined') FX.clear();
 
+  // variable switches first...
   for (var i = 0; i < lv.inputs.length; i++)
-    GAME.state.inputs.push({ id: 'in' + i, name: lv.inputs[i], x: 0, y: 0, value: false });
+    GAME.state.inputs.push({ id: 'in' + i, name: lv.inputs[i], x: 0, y: 0, value: false, fixed: false });
+  // ...then fixed power sources (always on, not a "case")
+  var srcs = lv.sources || [];
+  for (var s = 0; s < srcs.length; s++)
+    GAME.state.inputs.push({ id: 'src' + s, name: srcs[s].name, x: 0, y: 0, value: !!srcs[s].value, fixed: true });
   for (var o = 0; o < lv.outputs.length; o++)
     GAME.state.outputs.push({ id: 'out' + o, name: lv.outputs[o], x: 0, y: 0 });
 
   $('hud-level').textContent = 'LVL ' + (idx + 1);
   $('hud-name').textContent = lv.name;
   $('level-desc').textContent = 'GOAL: ' + lv.goal;
+  $('coach').classList.add('hidden');   // no tutorial — the levels teach themselves
   show('game');      // reveal first so the canvas has real dimensions...
   resize();          // ...then size the backing store + lay out pins
-  startCoach(idx);
   recompute();
   Audio8.startMusic();
 }
@@ -318,8 +323,6 @@ function recompute() {
   $('hud-status').textContent = GAME.verify.solved ? '● VERIFIED' : '○ INCOMPLETE';
   $('hud-status').style.color = GAME.verify.solved ? '#3bf08a' : '#ffb000';
 
-  tutCheck();
-
   if (GAME.verify.solved && !GAME.wasSolved && !GAME.solvedShown) onSolve();
   GAME.wasSolved = GAME.verify.solved;
 }
@@ -370,6 +373,7 @@ function hitInputPinBody(x, y) {
   var s = GAME.state;
   for (var i = 0; i < s.inputs.length; i++) {
     var p = s.inputs[i];
+    if (p.fixed) continue; // power sources can't be toggled
     if (x >= p.x - 80 && x <= p.x - 6 && y >= p.y - 18 && y <= p.y + 18) return p;
   }
   return null;

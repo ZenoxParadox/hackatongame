@@ -237,14 +237,33 @@ var Render = (function () {
     port(ctx, o.x, o.y, on, COL.cyan);
   }
 
+  // a fixed power source (battery) — always on, can't be toggled
+  function drawPower(ctx, p) {
+    var bx = p.x - 78, by = p.y - 16, bw = 64, bh = 32;
+    ctx.save();
+    ctx.shadowBlur = 14; ctx.shadowColor = COL.amber;
+    ctx.fillStyle = COL.bg; ctx.strokeStyle = COL.amber; ctx.lineWidth = 3;
+    ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh);
+    ctx.fillRect(bx + bw, p.y - 7, 5, 14); // battery terminal nub
+    ctx.restore();
+    label(ctx, p.name, bx + bw / 2, p.y - 4, 8, COL.amber);
+    label(ctx, 'ON', bx + bw / 2, p.y + 8, 7, COL.amber);
+    port(ctx, p.x, p.y, true, COL.amber);
+  }
+
   function drawPins(ctx, state, evalRes) {
-    var i;
-    for (i = 0; i < state.inputs.length; i++)
-      drawSwitch(ctx, state.inputs[i], evalRes && evalRes.values[state.inputs[i].id]);
-    // what each lamp SHOULD be for the current switch positions
+    var i, p;
+    for (i = 0; i < state.inputs.length; i++) {
+      p = state.inputs[i];
+      if (p.fixed) drawPower(ctx, p);
+      else drawSwitch(ctx, p, evalRes && evalRes.values[p.id]);
+    }
+    // what each lamp SHOULD be — computed from the VARIABLE switches only
     var want = null;
-    if (GAME.level && GAME.level.fn)
-      want = GAME.level.fn(state.inputs.map(function (p) { return !!p.value; }));
+    if (GAME.level && GAME.level.fn) {
+      var varVals = state.inputs.filter(function (q) { return !q.fixed; }).map(function (q) { return !!q.value; });
+      want = GAME.level.fn(varVals);
+    }
     for (i = 0; i < state.outputs.length; i++)
       drawLamp(ctx, state.outputs[i], evalRes && evalRes.values[state.outputs[i].id], want ? want[i] : null);
   }
@@ -386,46 +405,53 @@ var Render = (function () {
     return null;
   }
 
+  // minimal, non-verbal guidance — the levels do the real teaching
   function drawHints(ctx, W, H, now) {
-    var state = GAME.state;
+    var state = GAME.state, level = GAME.level;
     if (GAME.verify && GAME.verify.solved) return;
-    if (GAME.levelIdx <= 1) {
-      var h = nextHint(state);
-      if (!h) return;
-      for (var i = 0; i < h.targets.length; i++)
-        pulseRing(ctx, h.targets[i].x, h.targets[i].y, COL.magenta, now, h.targets[i].r);
-      // coach panel drives the text on the coached level; avoid double messaging
-      if (!(GAME.tut && GAME.tut.active)) {
-        var b = boardRect(W, H);
-        label(ctx, h.text, b.x + b.w / 2, 86, 11, COL.cyan);
+    var i, o;
+    // always: pulse any lamp that still needs a wire
+    for (o = 0; o < state.outputs.length; o++) {
+      if (!Engine.feedingWire(state, state.outputs[o].id, 0))
+        pulseRing(ctx, state.outputs[o].x, state.outputs[o].y, COL.amber, now, PORT_R);
+    }
+    // if a gate is available but none placed, nudge the palette
+    if (level.gates.length > 0 && state.gates.length === 0) {
+      for (i = 0; i < GAME.paletteCells.length; i++) {
+        var c = GAME.paletteCells[i];
+        pulseRing(ctx, c.x + c.w / 2, c.y + c.h / 2, COL.green, now, 26);
       }
-    } else {
-      // gentle nudge on higher levels: outputs need wiring
-      for (var o = 0; o < state.outputs.length; o++) {
-        if (!Engine.feedingWire(state, state.outputs[o].id, 0))
-          pulseRing(ctx, state.outputs[o].x, state.outputs[o].y, COL.amber, now, PORT_R);
-      }
+    }
+    // first two levels only: teach the wiring control + pulse the sources
+    if (GAME.levelIdx <= 1 && state.wires.length === 0) {
+      for (i = 0; i < state.inputs.length; i++)
+        pulseRing(ctx, state.inputs[i].x, state.inputs[i].y, COL.magenta, now, PORT_R);
+      var b = boardRect(W, H);
+      label(ctx, 'click a ◉ port, then another ◉, to run a wire', b.x + b.w / 2, 92, 10, COL.cyan);
     }
   }
 
   // the case strip: one LED per switch-setting, fills green as you solve each.
   // Replaces the old truth-table panel — lives in the game area.
   function drawCaseStrip(ctx, W, H, state, verifyRes) {
-    var n = state.inputs.length, total = 1 << n;
+    var vars = state.inputs.filter(function (p) { return !p.fixed; });
+    var n = vars.length, total = 1 << n;
     var b = boardRect(W, H);
-    var ledW = 16, gap = 14, cell = ledW + gap;
+    var ledW = 18, gap = 16, cell = ledW + gap;
     var stripW = total * cell - gap;
     var sx = b.x + (b.w - stripW) / 2;
-    var y = 34;
-    // current switch setting -> which LED is "you are here"
+    var y = 36;
+    // current switch setting -> which case is "you are here"
     var cur = 0;
-    for (var k = 0; k < n; k++) if (state.inputs[k].value) cur |= 1 << (n - 1 - k);
+    for (var k = 0; k < n; k++) if (vars[k].value) cur |= 1 << (n - 1 - k);
     var okCount = 0;
     for (var q = 0; q < total; q++) if (verifyRes && verifyRes.rows[q] && verifyRes.rows[q].ok) okCount++;
     var allOk = verifyRes && verifyRes.solved;
 
-    label(ctx, allOk ? '★ ALL CASES SOLVED ★' : ('GOAL: light every box green   ' + okCount + ' / ' + total),
-          b.x + b.w / 2, 16, 8, allOk ? COL.green : COL.amber);
+    var title = total === 1
+      ? (allOk ? '★ SOLVED ★' : 'make the lamp match the goal')
+      : (allOk ? ('★ ALL ' + total + ' CASES SOLVED ★') : ('CASES — turn ALL green   ' + okCount + ' / ' + total));
+    label(ctx, title, b.x + b.w / 2, 18, 9, allOk ? COL.green : COL.amber);
 
     for (var i = 0; i < total; i++) {
       var rx = sx + i * cell;
@@ -436,17 +462,20 @@ var Render = (function () {
       ctx.strokeStyle = ok ? COL.green : COL.red; ctx.lineWidth = 2;
       ctx.fillRect(rx, y, ledW, ledW); ctx.strokeRect(rx, y, ledW, ledW);
       if (i === cur) {
-        ctx.strokeStyle = COL.cyan; ctx.lineWidth = 2; ctx.shadowBlur = 8; ctx.shadowColor = COL.cyan;
-        ctx.strokeRect(rx - 4, y - 4, ledW + 8, ledW + 8);
+        ctx.strokeStyle = COL.cyan; ctx.lineWidth = 2; ctx.shadowBlur = 10; ctx.shadowColor = COL.cyan;
+        ctx.strokeRect(rx - 5, y - 5, ledW + 10, ledW + 10);
       }
       ctx.restore();
-      // little switch-pattern label under each LED (e.g. 01)
-      var pat = '';
-      for (var bb = 0; bb < n; bb++) pat += ((i >> (n - 1 - bb)) & 1) ? '1' : '0';
-      label(ctx, pat, rx + ledW / 2, y + ledW + 10, 6, i === cur ? COL.cyan : COL.greenDim);
+      // switch-pattern label under each case (e.g. 01) so they map to the switches
+      if (n > 0) {
+        var pat = '';
+        for (var bb = 0; bb < n; bb++) pat += ((i >> (n - 1 - bb)) & 1) ? '1' : '0';
+        label(ctx, pat, rx + ledW / 2, y + ledW + 11, 6, i === cur ? COL.cyan : COL.greenDim);
+      }
     }
-    label(ctx, '▢ = a switch setting · cyan = your switches now · flip switches to test each',
-          b.x + b.w / 2, y + ledW + 24, 6, COL.greenDim);
+    if (total > 1)
+      label(ctx, 'each box = one switch setting · cyan = where you are · flip switches to visit them all',
+            b.x + b.w / 2, y + ledW + 26, 6, COL.greenDim);
   }
 
   function draw(ctx, W, H, now) {

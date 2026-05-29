@@ -81,7 +81,10 @@ var Engine = (function () {
   // Verify against the level's target across ALL input combinations.
   // Returns { solved, valid, rows:[{in:[],expected:[],got:[],ok}], allConnected }
   function verify(state, level) {
-    var n = state.inputs.length;
+    // cases enumerate ONLY the variable switches; fixed power sources stay constant
+    var vars = [];
+    for (var vi = 0; vi < state.inputs.length; vi++) if (!state.inputs[vi].fixed) vars.push(vi);
+    var k = vars.length;
     var rows = [];
     var solved = true;
     var valid = true;
@@ -92,12 +95,18 @@ var Engine = (function () {
       if (!feedingWire(state, state.outputs[o].id, 0)) allConnected = false;
     }
 
-    for (var combo = 0; combo < (1 << n); combo++) {
-      var inVals = [];
-      for (var b = 0; b < n; b++) inVals.push(!!((combo >> (n - 1 - b)) & 1));
+    for (var combo = 0; combo < (1 << k); combo++) {
+      // start from each input's fixed/current value, then set the variable bits
+      var inVals = state.inputs.map(function (p) { return !!p.value; });
+      var varVals = [];
+      for (var b = 0; b < k; b++) {
+        var bit = !!((combo >> (k - 1 - b)) & 1);
+        inVals[vars[b]] = bit;
+        varVals.push(bit);
+      }
       var res = evalCircuit(state, inVals);
       if (!res.ok) { valid = false; solved = false; }
-      var expected = level.fn(inVals);
+      var expected = level.fn(varVals);
       var got = [];
       var rowOk = true;
       for (var oo = 0; oo < state.outputs.length; oo++) {
@@ -106,7 +115,7 @@ var Engine = (function () {
         if (g !== !!expected[oo]) rowOk = false;
       }
       if (!rowOk) solved = false;
-      rows.push({ in: inVals, expected: expected, got: got, ok: rowOk });
+      rows.push({ in: varVals, expected: expected, got: got, ok: rowOk });
     }
     if (!allConnected) solved = false;
     return { solved: solved && valid, valid: valid, rows: rows, allConnected: allConnected };
