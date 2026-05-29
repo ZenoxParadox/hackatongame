@@ -83,22 +83,28 @@ var Audio8 = (function () {
 
   function play(name) { if (ctx && SFX[name]) SFX[name](); }
 
-  // --- ONE continuous background theme, played nonstop everywhere ---
-  // 8-chord loop (32 steps) so it doesn't feel repetitive. Single melodic voice
-  // (square arp) + sub bass + soft pad + light drums. No second/lead line.
+  // --- ONE continuous background tune: a composed 8-bar chiptune melody ---
+  // staccato square "pings" with rests for phrasing (Mario-ish), bouncing bass,
+  // light drums. 128 sixteenth-steps (~19s loop) so it's long & varied.
   var STEP_MS = 150;
-  var BASS  = [55, 43.65, 65.41, 49, 55, 43.65, 73.42, 41.20]; // A1 F1 C2 G1 A1 F1 D2 E1
-  var CHORD = [
-    [220, 261.63, 329.63],   // Am
-    [174.61, 220, 261.63],   // F
-    [261.63, 329.63, 392.00],// C
-    [196.00, 246.94, 293.66],// G
-    [220, 261.63, 329.63],   // Am
-    [174.61, 220, 261.63],   // F
-    [220, 293.66, 349.23],   // Dm
-    [164.81, 196.00, 246.94] // Em
-  ];
-  var ARP = [0, 1, 2, 1];
+  var N = { r: null,
+    B3: 246.94, C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00,
+    A4: 440, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25 };
+  var R = null;
+  // phrase A — rising, over Am - F - C - G
+  var barA1 = [N.E4, R, N.A4, R, N.C5, R, N.B4, R, N.A4, R, N.G4, R, N.A4, R, R, R];
+  var barA2 = [N.F4, R, N.A4, R, N.C5, R, N.A4, R, N.F4, R, N.E4, R, N.F4, R, R, R];
+  var barA3 = [N.G4, R, N.C5, R, N.E5, R, N.D5, R, N.C5, R, N.G4, R, N.E4, R, R, R];
+  var barA4 = [N.D4, R, N.G4, R, N.B4, R, N.A4, R, N.G4, R, N.D4, R, N.G4, R, R, R];
+  // phrase B — descending, over Am - G - F - E
+  var barB1 = [N.A4, R, N.E4, R, N.A4, R, N.C5, R, N.B4, R, N.A4, R, N.E4, R, R, R];
+  var barB2 = [N.G4, R, N.D4, R, N.G4, R, N.B4, R, N.A4, R, N.G4, R, N.D4, R, R, R];
+  var barB3 = [N.F4, R, N.C4, R, N.F4, R, N.A4, R, N.G4, R, N.F4, R, N.C4, R, R, R];
+  var barB4 = [N.E4, R, N.B3, R, N.E4, R, N.G4, R, N.B4, R, N.E4, R, N.E4, R, R, R];
+  var MELODY = barA1.concat(barA2, barA3, barA4, barB1, barB2, barB3, barB4);
+  // bass root per bar (8 bars): A1 F1 C2 G1 / A1 G1 F1 E1
+  var BASS_ROOTS = [55, 43.65, 65.41, 49, 55, 49, 43.65, 41.20];
+  var LOOP = 128;
 
   // soft kick: pitch-drop sine thump
   function kick(delay) {
@@ -144,23 +150,29 @@ var Audio8 = (function () {
 
   function tick() {
     if (!ctx) return;
-    var ci = Math.floor(step / 4) % 8;   // chord index (one per group of 4 steps)
-    var beat = step % 4;
+    var inBar = step % 16;       // position within the current bar
+    var bar = Math.floor(step / 16) % 8;
+    var beat = Math.floor(inBar / 4);
 
-    // light, unobtrusive drums: soft kick on the beat, gentle offbeat hats
-    if (beat === 0) kick(0);
-    if (beat === 1 || beat === 3) hat(0, 0.12);
+    // light, unobtrusive drums: kick on the downbeats, soft offbeat hats
+    if (inBar === 0 || inBar === 8) kick(0);
+    if (inBar % 4 === 2) hat(0, 0.11);
 
-    // bass: root on the beat, octave pulse on the &
-    if (beat === 0) tone(BASS[ci], 0.28, 'triangle', musicGain, 0.6);
-    if (beat === 2) tone(BASS[ci] * 2, 0.14, 'triangle', musicGain, 0.26);
+    // bouncing bass: root - fifth - octave - fifth across the bar
+    if (inBar % 4 === 0) {
+      var root = BASS_ROOTS[bar];
+      var bf = [root, root * 1.5, root * 2, root * 1.5][beat];
+      tone(bf, 0.22, 'triangle', musicGain, 0.5);
+    }
 
-    // the ONE melodic voice: a gentle square arpeggio (the "pings")
-    tone(CHORD[ci][ARP[beat]], 0.14, 'square', musicGain, 0.24);
+    // the melody: staccato square "pings", longer note at each phrase end
+    var note = MELODY[step];
+    if (note) {
+      var dur = (inBar === 12) ? 0.34 : 0.16; // hold the phrase-ending note
+      tone(note, dur, 'square', musicGain, 0.26);
+    }
 
-    // (no sustained pad — it produced a continuous "harmonic hum")
-
-    step = (step + 1) % 32;
+    step = (step + 1) % LOOP;
   }
 
   // one continuous track — start once, never restart (so it plays nonstop)
