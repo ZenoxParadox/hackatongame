@@ -429,13 +429,23 @@ var Render = (function () {
       var b = boardRect(W, H);
       label(ctx, 'click a ◉ port, then another ◉, to run a wire', b.x + b.w / 2, 92, 10, COL.cyan);
     }
+    // intro level: once wired but still off, nudge them to flip the switch ON
+    if (level.live && state.wires.length > 0) {
+      var off = state.inputs.filter(function (p) { return !p.fixed && !p.value; });
+      for (i = 0; i < off.length; i++) pulseRing(ctx, off[i].x, off[i].y, COL.amber, now, PORT_R);
+      if (off.length) {
+        var b2 = boardRect(W, H);
+        label(ctx, 'now flip the switch ON!', b2.x + b2.w / 2, 92, 10, COL.amber);
+      }
+    }
   }
 
   // the case strip: one LED per switch-setting, fills green as you solve each.
   // Replaces the old truth-table panel — lives in the game area.
   function drawCaseStrip(ctx, W, H, state, verifyRes) {
+    var live = GAME.level && GAME.level.live;
     var vars = state.inputs.filter(function (p) { return !p.fixed; });
-    var n = vars.length, total = 1 << n;
+    var n = vars.length, total = live ? 1 : (1 << n);
     var b = boardRect(W, H);
     var ledW = 18, gap = 16, cell = ledW + gap;
     var stripW = total * cell - gap;
@@ -443,14 +453,16 @@ var Render = (function () {
     var y = 36;
     // current switch setting -> which case is "you are here"
     var cur = 0;
-    for (var k = 0; k < n; k++) if (vars[k].value) cur |= 1 << (n - 1 - k);
+    if (!live) for (var k = 0; k < n; k++) if (vars[k].value) cur |= 1 << (n - 1 - k);
     var okCount = 0;
     for (var q = 0; q < total; q++) if (verifyRes && verifyRes.rows[q] && verifyRes.rows[q].ok) okCount++;
     var allOk = verifyRes && verifyRes.solved;
 
-    var title = total === 1
-      ? (allOk ? '★ SOLVED ★' : 'make the lamp match the goal')
-      : (allOk ? ('★ ALL ' + total + ' CASES SOLVED ★') : ('CASES — turn ALL green   ' + okCount + ' / ' + total));
+    var title = live
+      ? (allOk ? '★ LAMP LIT! ★' : 'light the lamp (wire it, then flip the switch ON)')
+      : (total === 1
+          ? (allOk ? '★ SOLVED ★' : 'make the lamp match the goal')
+          : (allOk ? ('★ ALL ' + total + ' CASES SOLVED ★') : ('CASES — turn ALL green   ' + okCount + ' / ' + total)));
     label(ctx, title, b.x + b.w / 2, 18, 9, allOk ? COL.green : COL.amber);
 
     for (var i = 0; i < total; i++) {
@@ -467,7 +479,7 @@ var Render = (function () {
       }
       ctx.restore();
       // switch-pattern label under each case (e.g. 01) so they map to the switches
-      if (n > 0) {
+      if (n > 0 && !live) {
         var pat = '';
         for (var bb = 0; bb < n; bb++) pat += ((i >> (n - 1 - bb)) & 1) ? '1' : '0';
         label(ctx, pat, rx + ledW / 2, y + ledW + 11, 6, i === cur ? COL.cyan : COL.greenDim);

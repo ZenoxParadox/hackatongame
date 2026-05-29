@@ -74,14 +74,15 @@ check('cycle does not crash + flagged invalid', r.ok===false);
 // --- full adder par check exists ---
 check('all 10 levels present', LEVELS.length===10);
 
-// --- POWER level: fixed source, exactly ONE case ---
-L=levelById('power');
-s={inputs:[{id:'src0',name:'PWR',value:true,fixed:true}],outputs:[{id:'out0',name:'LAMP'}],gates:[],wires:[]};
-let pv=Engine.verify(s,L);
-check('power: 1 case before wiring', pv.rows.length===1);
-check('power: unsolved before wiring', pv.solved===false);
-s.wires.push({from:{node:'src0',port:'out'},to:{node:'out0',port:0}});
-check('power: solved after wiring source->lamp', Engine.verify(s,L).solved===true);
+// --- LIGHT IT (live intro): one switch, must wire AND flip ON ---
+L=levelById('lightit');
+s={inputs:[{id:'in0',name:'A',value:false,fixed:false}],outputs:[{id:'out0',name:'LAMP'}],gates:[],wires:[]};
+check('lightit: live single case', Engine.verify(s,L).rows.length===1);
+check('lightit: unsolved before wiring', Engine.verify(s,L).solved===false);
+s.wires.push({from:{node:'in0',port:'out'},to:{node:'out0',port:0}});
+check('lightit: wired but switch OFF -> still unsolved', Engine.verify(s,L).solved===false);
+s.inputs[0].value=true; // flip the switch ON
+check('lightit: solved after flipping switch ON', Engine.verify(s,L).solved===true);
 
 // --- COPY level: one switch = two cases ---
 L=levelById('copy');

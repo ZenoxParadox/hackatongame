@@ -81,6 +81,28 @@ var Engine = (function () {
   // Verify against the level's target across ALL input combinations.
   // Returns { solved, valid, rows:[{in:[],expected:[],got:[],ok}], allConnected }
   function verify(state, level) {
+    // all outputs must be wired (shared by both modes)
+    var allWired = true;
+    for (var ow = 0; ow < state.outputs.length; ow++)
+      if (!feedingWire(state, state.outputs[ow].id, 0)) allWired = false;
+
+    // LIVE mode (intro level): only the CURRENT switch setting is a "case"
+    if (level.live) {
+      var inV = state.inputs.map(function (p) { return !!p.value; });
+      var vV = state.inputs.filter(function (p) { return !p.fixed; }).map(function (p) { return !!p.value; });
+      var r = evalCircuit(state, inV);
+      var exp = level.fn(vV);
+      var gg = [], rok = true;
+      for (var oz = 0; oz < state.outputs.length; oz++) {
+        var gv = !!r.values[state.outputs[oz].id];
+        gg.push(gv);
+        if (gv !== !!exp[oz]) rok = false;
+      }
+      var liveSolved = rok && allWired && r.ok;
+      return { solved: liveSolved, valid: r.ok, allConnected: allWired, live: true,
+               rows: [{ in: vV, expected: exp, got: gg, ok: rok && allWired }] };
+    }
+
     // cases enumerate ONLY the variable switches; fixed power sources stay constant
     var vars = [];
     for (var vi = 0; vi < state.inputs.length; vi++) if (!state.inputs[vi].fixed) vars.push(vi);

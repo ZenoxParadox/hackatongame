@@ -4,13 +4,13 @@
 // fn: given the switch booleans (in order), returns the expected lamp booleans.
 var LEVELS = [
   {
-    id: 'power', name: 'POWER',
-    goal: 'Wire the power source to the lamp so it lights up.',
-    desc: 'Electricity flows down a wire. Connect power to the lamp.',
-    inputs: [], sources: [{ name: 'PWR', value: true }], outputs: ['LAMP'],
-    gates: [], par: 0,
+    id: 'lightit', name: 'LIGHT IT',
+    goal: 'Wire the switch to the lamp, then flip the switch ON to light it up.',
+    desc: 'Draw a wire from the switch to the lamp, then turn the switch on.',
+    inputs: ['A'], sources: [], outputs: ['LAMP'],
+    gates: [], par: 0, live: true,
     fn: function () { return [true]; },
-    fact: 'A wire just carries electricity from one place to another. You lit your first lamp — every computer starts exactly here.'
+    fact: 'A switch, a wire, a lamp — the most basic circuit there is. You flipped the switch and electricity reached the lamp. Every gadget starts here.'
   },
   {
     id: 'copy', name: 'COPY',
