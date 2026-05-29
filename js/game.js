@@ -383,7 +383,7 @@ function runTick(now) {
     GAME.eval = Engine.evalCircuit(GAME.state, currentInputs());
     GAME.run = null;
     updateStatus();
-    if (allOk) onSolve(); else Audio8.play('error');
+    if (allOk) { onSolve(); } else { Audio8.play('fail'); FX.shake(10); }
   }
 }
 

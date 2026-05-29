@@ -76,6 +76,12 @@ var Audio8 = (function () {
     cut:     function () { tone(200, 0.08, 'sawtooth', sfxGain, 0.25, 80); noise(0.08, 0.12); },
     error:   function () { tone(140, 0.22, 'sawtooth', sfxGain, 0.3, 70); },
     hover:   function () { tone(900, 0.03, 'square', sfxGain, 0.12); },
+    // verdict when a RUN finishes with failures — a descending "wah-wah", distinct
+    // from the short per-case buzz
+    fail: function () {
+      tone(311.13, 0.20, 'square', sfxGain, 0.30, 277.18);          // Eb -> Db
+      tone(233.08, 0.50, 'sawtooth', sfxGain, 0.32, 174.61, 0.20);  // Bb -> F, longer
+    },
     win: function () {
       var seq = [523, 659, 784, 1047, 1319];
       for (var i = 0; i < seq.length; i++) tone(seq[i], 0.18, 'square', sfxGain, 0.3, null, i * 0.09);
