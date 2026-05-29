@@ -83,31 +83,22 @@ var Audio8 = (function () {
 
   function play(name) { if (ctx && SFX[name]) SFX[name](); }
 
-  // --- two distinct background themes: one for menus, one for gameplay ---
-  // 16-step loops (4 chords x 4 beats). Each theme is one coherent piece.
-  var THEMES = {
-    // MENU: slow, dreamy, pad-forward with a soft high lead. Am - F - C - G.
-    menu: {
-      step: 185,
-      bass:  [55, 43.65, 65.41, 49],            // A1 F1 C2 G1
-      chord: [[220, 261.63, 329.63],            // Am
-              [174.61, 220, 261.63],            // F
-              [261.63, 329.63, 392.00],         // C
-              [196.00, 246.94, 293.66]],        // G
-      arp: [0, 2, 1, 2], kick: [1, 0, 0, 0], hat: 'off', pad: true, lead: true
-    },
-    // GAME: faster, steadier groove, four-on-floor-ish + hats, no lead. Am - F - G - Am.
-    game: {
-      step: 120,
-      bass:  [55, 43.65, 49, 55],               // A1 F1 G1 A1
-      chord: [[220, 261.63, 329.63],            // Am
-              [174.61, 220, 261.63],            // F
-              [196.00, 246.94, 293.66],         // G
-              [220, 261.63, 329.63]],           // Am
-      arp: [0, 1, 2, 1], kick: [1, 0, 1, 0], hat: 'all', pad: true, lead: false
-    }
-  };
-  var currentTheme = 'menu';
+  // --- ONE continuous background theme, played nonstop everywhere ---
+  // 8-chord loop (32 steps) so it doesn't feel repetitive. Single melodic voice
+  // (square arp) + sub bass + soft pad + light drums. No second/lead line.
+  var STEP_MS = 150;
+  var BASS  = [55, 43.65, 65.41, 49, 55, 43.65, 73.42, 41.20]; // A1 F1 C2 G1 A1 F1 D2 E1
+  var CHORD = [
+    [220, 261.63, 329.63],   // Am
+    [174.61, 220, 261.63],   // F
+    [261.63, 329.63, 392.00],// C
+    [196.00, 246.94, 293.66],// G
+    [220, 261.63, 329.63],   // Am
+    [174.61, 220, 261.63],   // F
+    [220, 293.66, 349.23],   // Dm
+    [164.81, 196.00, 246.94] // Em
+  ];
+  var ARP = [0, 1, 2, 1];
 
   // soft kick: pitch-drop sine thump
   function kick(delay) {
@@ -153,42 +144,32 @@ var Audio8 = (function () {
 
   function tick() {
     if (!ctx) return;
-    var T = THEMES[currentTheme];
-    var ci = Math.floor(step / 4) % 4;   // chord index (one per group of 4 steps)
+    var ci = Math.floor(step / 4) % 8;   // chord index (one per group of 4 steps)
     var beat = step % 4;
 
-    // drums
-    if (T.kick[beat]) kick(0);
-    if (T.hat === 'all') hat(0, beat === 0 ? 0.10 : 0.16);
-    else if (T.hat === 'back' && (beat === 1 || beat === 3)) hat(0, 0.14);
+    // light, unobtrusive drums: soft kick on the beat, gentle offbeat hats
+    if (beat === 0) kick(0);
+    if (beat === 1 || beat === 3) hat(0, 0.12);
 
     // bass: root on the beat, octave pulse on the &
-    if (beat === 0) tone(T.bass[ci], 0.26, 'triangle', musicGain, 0.6);
-    if (beat === 2) tone(T.bass[ci] * 2, 0.14, 'triangle', musicGain, 0.28);
+    if (beat === 0) tone(BASS[ci], 0.28, 'triangle', musicGain, 0.6);
+    if (beat === 2) tone(BASS[ci] * 2, 0.14, 'triangle', musicGain, 0.26);
 
-    // arpeggio (square, the retro lead voice)
-    tone(T.chord[ci][T.arp[beat]], 0.14, 'square', musicGain, 0.26);
+    // the ONE melodic voice: a gentle square arpeggio
+    tone(CHORD[ci][ARP[beat]], 0.14, 'square', musicGain, 0.24);
 
-    // pad on each chord change
-    if (beat === 0 && T.pad) pad(T.chord[ci]);
+    // soft pad on each chord change (harmonic bed, not a second melody)
+    if (beat === 0) pad(CHORD[ci]);
 
-    // soft high lead (menu theme only)
-    if (T.lead && beat === 0) tone(T.chord[ci][2] * 2, 0.6, 'triangle', musicGain, 0.13);
-    if (T.lead && beat === 3) tone(T.chord[ci][1] * 2, 0.22, 'square', musicGain, 0.09, null, 0.06);
-
-    step = (step + 1) % 16;
+    step = (step + 1) % 32;
   }
 
-  // start (or switch to) a theme: 'menu' or 'game'
-  function startMusic(theme) {
-    theme = theme || currentTheme;
-    if (!ctx) { currentTheme = theme; return; }
-    if (musicTimer && theme === currentTheme) return; // already playing this one
-    currentTheme = theme;
-    if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+  // one continuous track — start once, never restart (so it plays nonstop)
+  function startMusic() {
+    if (!ctx || musicTimer) return;
     step = 0;
     tick();
-    musicTimer = setInterval(tick, THEMES[theme].step);
+    musicTimer = setInterval(tick, STEP_MS);
   }
   function stopMusic() { if (musicTimer) { clearInterval(musicTimer); musicTimer = null; } }
 

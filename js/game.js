@@ -37,92 +37,66 @@ function resize() {
   }
 }
 
-// ---------- animated title-screen demo circuit (a live half-adder) ----------
-function tBezier(c, x1, y1, x2, y2) {
-  var dx = Math.max(24, Math.min(90, Math.abs(x2 - x1) * 0.5));
-  c.moveTo(x1, y1); c.bezierCurveTo(x1 + dx, y1, x2 - dx, y2, x2, y2);
-}
-function tBezPt(x1, y1, x2, y2, t) {
-  var dx = Math.max(24, Math.min(90, Math.abs(x2 - x1) * 0.5));
-  var mt = 1 - t;
-  return {
-    x: mt*mt*mt*x1 + 3*mt*mt*t*(x1+dx) + 3*mt*t*t*(x2-dx) + t*t*t*x2,
-    y: mt*mt*mt*y1 + 3*mt*mt*t*y1 + 3*mt*t*t*y2 + t*t*t*y2
-  };
-}
-function tWire(c, x1, y1, x2, y2, on, now) {
-  c.save();
-  c.beginPath(); tBezier(c, x1, y1, x2, y2);
-  c.lineWidth = on ? 2.5 : 1.5;
-  c.strokeStyle = on ? COL.cyan : COL.greenDim;
-  c.shadowBlur = on ? 10 : 0; c.shadowColor = COL.cyan; c.stroke();
-  if (on) {
-    var ph = (now / 600) % 1;
-    for (var d = 0; d < 2; d++) {
-      var p = tBezPt(x1, y1, x2, y2, (ph + d / 2) % 1);
-      c.beginPath(); c.arc(p.x, p.y, 2.5, 0, 6.29);
-      c.fillStyle = '#fff'; c.shadowBlur = 8; c.shadowColor = COL.cyan; c.fill();
-    }
+// ---------- abstract circuit-board wallpaper behind the menu ----------
+var bgCells = null, bgcW = 0, bgcH = 0;
+function buildBg(W, H) {
+  bgcW = W; bgcH = H;
+  var nodes = [], edges = [], grid = {};
+  var sp = 92;
+  var cols = Math.ceil(W / sp) + 1, rows = Math.ceil(H / sp) + 1;
+  var r, cc;
+  for (r = 0; r < rows; r++) for (cc = 0; cc < cols; cc++) {
+    var node = {
+      x: cc * sp + (Math.random() * 30 - 15),
+      y: r * sp + (Math.random() * 30 - 15),
+      pulse: Math.random() * 6.28, lit: Math.random() < 0.5
+    };
+    grid[cc + '_' + r] = node; nodes.push(node);
   }
-  c.restore();
-}
-function tNode(c, x, y, w, h, txt, on, col, sz) {
-  c.save();
-  c.shadowBlur = on ? 14 : 5; c.shadowColor = col;
-  c.fillStyle = '#0c140c'; c.strokeStyle = col; c.lineWidth = 2;
-  c.fillRect(x, y, w, h); c.strokeRect(x, y, w, h);
-  c.fillStyle = on ? col : col; c.font = (sz || 11) + "px 'PressStart', monospace";
-  c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText(txt, x + w / 2, y + h / 2);
-  c.restore();
-}
-function tDot(c, x, y, on, col) {
-  c.save(); c.shadowBlur = on ? 12 : 3; c.shadowColor = col;
-  c.fillStyle = on ? col : '#0c140c'; c.strokeStyle = col; c.lineWidth = 2;
-  c.beginPath(); c.arc(x, y, 5, 0, 6.29); c.fill(); c.stroke(); c.restore();
+  for (r = 0; r < rows; r++) for (cc = 0; cc < cols; cc++) {
+    var a = grid[cc + '_' + r];
+    var right = grid[(cc + 1) + '_' + r], down = grid[cc + '_' + (r + 1)];
+    if (right && Math.random() < 0.7) edges.push({ a: a, b: right, live: Math.random() < 0.4, ph: Math.random() });
+    if (down && Math.random() < 0.55) edges.push({ a: a, b: down, live: Math.random() < 0.4, ph: Math.random() });
+  }
+  bgCells = { nodes: nodes, edges: edges };
 }
 function drawTitle(now) {
   if (!bgCtx) return;
   var W = bgCanvas.clientWidth, H = bgCanvas.clientHeight;
   bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   bgCtx.clearRect(0, 0, W, H);
-
-  // auto-cycle the input combo: 00 -> 01 -> 10 -> 11
-  var combo = Math.floor(now / 1500) % 4;
-  var A = (combo >> 1) & 1, B = combo & 1;
-  var sum = A ^ B, carry = A & B;
-
-  // layout: a half-adder band in the lower portion
-  var cx = W / 2;
-  var ay = H * 0.70, by = H * 0.86;
-  var inX = cx - 250, gX = cx - 30, outX = cx + 170, gw = 84, gh = 38;
-  var c = bgCtx;
-  c.globalAlpha = 0.6;
-
-  // wires (inputs -> gates)
-  tWire(c, inX + 46, ay, gX, ay + gh / 2, A, now);          // A -> XOR in0
-  tWire(c, inX + 46, by, gX, ay + gh / 2 + 12, B, now);     // B -> XOR in1
-  tWire(c, inX + 46, ay, gX, by + gh / 2 - 12, A, now);     // A -> AND in0
-  tWire(c, inX + 46, by, gX, by + gh / 2, B, now);          // B -> AND in1
-  tWire(c, gX + gw, ay + gh / 2, outX, ay + gh / 2, sum, now);    // XOR -> SUM
-  tWire(c, gX + gw, by + gh / 2, outX, by + gh / 2, carry, now);  // AND -> CARRY
-
-  // input pins
-  tNode(c, inX, ay - gh / 2, 46, gh, 'A=' + A, !!A, COL.amber, 10);
-  tNode(c, inX, by - gh / 2, 46, gh, 'B=' + B, !!B, COL.amber, 10);
-  // gates
-  tNode(c, gX, ay, gw, gh, 'XOR', !!sum, COL.green, 12);
-  tNode(c, gX, by, gw, gh, 'AND', !!carry, COL.green, 12);
-  // output pins
-  tNode(c, outX, ay - gh / 2, 70, gh, 'SUM ' + sum, !!sum, COL.cyan, 9);
-  tNode(c, outX, by - gh / 2, 78, gh, 'CRY ' + carry, !!carry, COL.cyan, 9);
-
-  // caption
-  c.globalAlpha = 0.5;
-  c.fillStyle = COL.greenDim; c.font = "9px 'PressStart', monospace";
-  c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText('LIVE: a half-adder computing ' + A + '+' + B + ' = ' + (A + B) + ' in binary', cx, H * 0.95);
-  c.globalAlpha = 1;
+  if (!bgCells || bgcW !== W || bgcH !== H) buildBg(W, H);
+  var c = bgCtx, i;
+  c.save();
+  c.globalAlpha = 0.13; // barely-there wallpaper, never competes with the UI
+  // PCB-style orthogonal traces
+  for (i = 0; i < bgCells.edges.length; i++) {
+    var e = bgCells.edges[i], n1 = e.a, n2 = e.b;
+    c.beginPath();
+    c.moveTo(n1.x, n1.y); c.lineTo(n2.x, n1.y); c.lineTo(n2.x, n2.y); // L-shape
+    c.lineWidth = 1.5;
+    c.strokeStyle = e.live ? COL.cyan : COL.greenDim;
+    c.shadowBlur = e.live ? 6 : 0; c.shadowColor = COL.cyan;
+    c.stroke();
+    if (e.live) {
+      var t = ((now / 2600) + e.ph) % 1, px, py;
+      if (t < 0.5) { px = n1.x + (n2.x - n1.x) * (t / 0.5); py = n1.y; }
+      else { px = n2.x; py = n1.y + (n2.y - n1.y) * ((t - 0.5) / 0.5); }
+      c.beginPath(); c.arc(px, py, 2, 0, 6.29);
+      c.fillStyle = '#cffaff'; c.shadowBlur = 6; c.shadowColor = COL.cyan; c.fill();
+    }
+  }
+  // tiny nodes, gently pulsing
+  for (i = 0; i < bgCells.nodes.length; i++) {
+    var nd = bgCells.nodes[i];
+    var pulse = 0.5 + 0.5 * Math.sin(now / 700 + nd.pulse);
+    c.globalAlpha = nd.lit ? (0.08 + 0.14 * pulse) : 0.06;
+    c.fillStyle = nd.lit ? COL.cyan : COL.green;
+    c.shadowBlur = nd.lit ? 6 * pulse : 0; c.shadowColor = COL.cyan;
+    c.fillRect(nd.x - 2, nd.y - 2, 4, 4);
+  }
+  c.restore();
 }
 
 function W() { return canvas.clientWidth; }
