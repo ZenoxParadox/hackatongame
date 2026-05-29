@@ -2,7 +2,7 @@ const fs=require('fs');
 function mkCL(){const s=new Set(['hidden']);return{add:c=>s.add(c),remove:c=>s.delete(c),contains:c=>s.has(c),toggle:(c,o)=>{if(o===undefined)o=!s.has(c);o?s.add(c):s.delete(c);return o;}};}
 const els={};
 function el(id){if(!els[id])els[id]={id,classList:mkCL(),style:{},textContent:'',set onclick(f){},addEventListener(){},innerHTML:'',appendChild(){},getContext:()=>cstub(),getBoundingClientRect:()=>({left:0,top:0}),clientWidth:1280,clientHeight:800,width:0,height:0};return els[id];}
-function cstub(){var c={};['save','restore','fillRect','strokeRect','beginPath','arc','fill','stroke','moveTo','lineTo','closePath','fillText','bezierCurveTo','arcTo','setTransform','clearRect','setLineDash','ellipse'].forEach(m=>c[m]=function(){});return c;}
+function cstub(){var c={};['save','restore','fillRect','strokeRect','beginPath','arc','fill','stroke','moveTo','lineTo','closePath','fillText','bezierCurveTo','arcTo','setTransform','clearRect','setLineDash','ellipse','translate','rotate','scale'].forEach(m=>c[m]=function(){});return c;}
 global.window={addEventListener:()=>{},devicePixelRatio:1,AudioContext:function(){}};
 global.document={getElementById:el,querySelectorAll:()=>[],createElement:()=>({classList:mkCL(),style:{},appendChild(){}})};
 global.requestAnimationFrame=()=>{};global.location={search:''};
