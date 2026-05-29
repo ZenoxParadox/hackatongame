@@ -72,7 +72,7 @@ let r=Engine.evalCircuit(s,[false]);
 check('cycle does not crash + flagged invalid', r.ok===false);
 
 // --- full adder par check exists ---
-check('all 10 levels present', LEVELS.length===10);
+check('all 9 levels present', LEVELS.length===9);
 
 // --- LIGHT IT (live intro): one switch, must wire AND flip ON ---
 L=levelById('lightit');
@@ -84,12 +84,16 @@ check('lightit: wired but switch OFF -> still unsolved', Engine.verify(s,L).solv
 s.inputs[0].value=true; // flip the switch ON
 check('lightit: solved after flipping switch ON', Engine.verify(s,L).solved===true);
 
-// --- COPY level: one switch = two cases ---
-L=levelById('copy');
+// --- INVERTER (level 2): two cases, a plain wire FAILS both, needs NOT ---
+L=levelById('not');
 s={inputs:[{id:'in0',name:'A',value:false,fixed:false}],outputs:[{id:'out0',name:'LAMP'}],gates:[],wires:[]};
-check('copy: two cases', Engine.verify(s,L).rows.length===2);
-s.wires.push({from:{node:'in0',port:'out'},to:{node:'out0',port:0}});
-check('copy: direct wire solves (lamp copies switch)', Engine.verify(s,L).solved===true);
+check('not: two cases', Engine.verify(s,L).rows.length===2);
+s.wires.push({from:{node:'in0',port:'out'},to:{node:'out0',port:0}}); // plain copy wire
+check('not: plain wire does NOT solve (copy is wrong)', Engine.verify(s,L).solved===false);
+s.gates.push({id:'g1',type:'NOT'});
+s.wires=[{from:{node:'in0',port:'out'},to:{node:'g1',port:0}},
+         {from:{node:'g1',port:'out'},to:{node:'out0',port:0}}];
+check('not: solved with a NOT gate', Engine.verify(s,L).solved===true);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

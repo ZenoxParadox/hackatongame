@@ -13,22 +13,13 @@ var LEVELS = [
     fact: 'A switch, a wire, a lamp — the most basic circuit there is. You flipped the switch and electricity reached the lamp. Every gadget starts here.'
   },
   {
-    id: 'copy', name: 'COPY',
-    goal: 'Make the lamp COPY the switch. Flip the switch — BOTH cases must match.',
-    desc: 'One switch = two cases (OFF and ON). The lamp must be right in both.',
-    inputs: ['A'], sources: [], outputs: ['LAMP'],
-    gates: [], par: 0,
-    fn: function (i) { return [i[0]]; },
-    fact: 'Now there are TWO cases — switch OFF and switch ON — and your circuit must be right for BOTH. Flipping the switch is how you check each case.'
-  },
-  {
     id: 'not', name: 'INVERTER',
-    goal: 'Make the lamp the OPPOSITE of the switch. A wire only copies — use a NOT gate.',
+    goal: 'Now TWO cases. The lamp must be the OPPOSITE of the switch in BOTH. Flip the switch to check each — a plain wire only copies, so add a NOT gate to flip it.',
     desc: 'NOT flips the signal: 0 becomes 1, 1 becomes 0.',
     inputs: ['A'], sources: [], outputs: ['LAMP'],
     gates: ['NOT'], par: 1,
     fn: function (i) { return [!i[0]]; },
-    fact: 'A NOT gate (inverter) is two transistors that flip a signal. A plain wire could never do this — your first real gate!'
+    fact: 'Switch OFF must give ON, switch ON must give OFF — your circuit has to be right for BOTH cases at once. A plain wire copies; a NOT gate flips. Your first real gate!'
   },
   {
     id: 'and', name: 'BOTH ON',
