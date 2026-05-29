@@ -93,7 +93,14 @@ var Audio8 = (function () {
     [261.63, 329.63, 392.00],                  // C : C4 E4 G4
     [196.00, 246.94, 293.66]                   // G : G3 B3 D4
   ];
-  var ARP_ORDER = [0, 1, 2, 1];                // up-down within each chord
+  // evolving variants — the loop morphs over time and on each gate placed
+  var VARIANTS = [
+    { arp: [0, 1, 2, 1], kick: [1, 0, 0, 0], hat: 'all',  pad: true,  lead: false, prog: [0, 1, 2, 3] }, // calm
+    { arp: [0, 2, 1, 2], kick: [1, 0, 1, 0], hat: 'all',  pad: true,  lead: false, prog: [0, 1, 2, 3] }, // driving
+    { arp: [2, 1, 0, 1], kick: [1, 0, 0, 0], hat: 'back', pad: true,  lead: true,  prog: [0, 3, 1, 3] }, // melodic
+    { arp: [0, 1, 2, 0], kick: [1, 0, 1, 1], hat: 'all',  pad: false, lead: true,  prog: [0, 2, 3, 1] }  // sparse+busy
+  ];
+  var variant = 0, loopCount = 0;
 
   // soft kick: pitch-drop sine thump
   function kick(delay) {
@@ -139,28 +146,41 @@ var Audio8 = (function () {
 
   function tick() {
     if (!ctx) return;
-    var ci = Math.floor(step / 4) % 4;   // chord index
+    var V = VARIANTS[variant];
+    var slot = Math.floor(step / 4) % 4;
+    var ci = V.prog[slot];               // chord index (progression varies per variant)
     var beat = step % 4;
 
-    // drums: four-on-the-floor kick, offbeat hats
-    if (beat === 0) kick(0);
-    hat(0, beat === 0 ? 0.10 : 0.16);
+    // drums
+    if (V.kick[beat]) kick(0);
+    if (V.hat === 'all') hat(0, beat === 0 ? 0.10 : 0.16);
+    else if (V.hat === 'back' && (beat === 1 || beat === 3)) hat(0, 0.14);
 
     // bass: root on the beat, octave pulse on the &
     if (beat === 0) tone(BASS[ci], 0.26, 'triangle', musicGain, 0.6);
     if (beat === 2) tone(BASS[ci] * 2, 0.14, 'triangle', musicGain, 0.28);
 
     // arpeggio (square, the retro lead)
-    var arp = CHORD[ci][ARP_ORDER[beat]];
-    tone(arp, 0.14, 'square', musicGain, 0.26);
+    tone(CHORD[ci][V.arp[beat]], 0.14, 'square', musicGain, 0.26);
 
     // pad on each chord change
-    if (beat === 0) pad(CHORD[ci]);
+    if (beat === 0 && V.pad) pad(CHORD[ci]);
 
-    // sparkle octave-up on the last beat of every other chord
-    if (beat === 3 && (ci % 2 === 1)) tone(CHORD[ci][2] * 2, 0.12, 'square', musicGain, 0.10, null, 0.06);
+    // melodic lead on top for some variants
+    if (V.lead && beat === 0) tone(CHORD[ci][2] * 2, 0.5, 'triangle', musicGain, 0.12);
+    if (V.lead && beat === 3) tone(CHORD[ci][1] * 2, 0.18, 'square', musicGain, 0.10, null, 0.06);
 
     step = (step + 1) % 16;
+    if (step === 0) {
+      loopCount++;
+      if (loopCount % 2 === 0) variant = (variant + 1) % VARIANTS.length; // drift every 2 bars
+    }
+  }
+
+  // called when the player places a gate — nudges the music to a new variant
+  function nextVariation() {
+    if (!ctx) return;
+    variant = (variant + 1) % VARIANTS.length;
   }
 
   function startMusic() {
@@ -179,7 +199,7 @@ var Audio8 = (function () {
 
   return {
     init: init, play: play,
-    startMusic: startMusic, stopMusic: stopMusic,
+    startMusic: startMusic, stopMusic: stopMusic, nextVariation: nextVariation,
     setMuted: setMuted, toggleMute: toggleMute,
     isMuted: function () { return muted; }
   };

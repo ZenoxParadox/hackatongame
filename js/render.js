@@ -34,6 +34,16 @@ var Render = (function () {
 
   function font(px) { return px + "px 'PressStart', monospace"; }
 
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
   function bezier(ctx, x1, y1, x2, y2) {
     var dx = Math.max(30, Math.min(130, Math.abs(x2 - x1) * 0.5));
     ctx.moveTo(x1, y1);
@@ -155,36 +165,65 @@ var Render = (function () {
     }
   }
 
+  // a physical toggle switch (the input)
+  function drawSwitch(ctx, p, on) {
+    var bx = p.x - 78, by = p.y - 17, bw = 70, bh = 34;
+    ctx.save();
+    // name above
+    label(ctx, p.name, bx + 12, by - 12, 10, COL.amber);
+    // track
+    ctx.shadowBlur = on ? 14 : 4; ctx.shadowColor = on ? COL.amber : COL.greenDim;
+    ctx.fillStyle = COL.bg; ctx.strokeStyle = COL.amber; ctx.lineWidth = 3;
+    roundRect(ctx, bx, by, bw, bh, 16); ctx.fill(); ctx.stroke();
+    // knob slides right when ON
+    var kx = on ? bx + bw - 18 : bx + 18;
+    ctx.fillStyle = on ? COL.amber : COL.greenDim;
+    ctx.shadowBlur = on ? 16 : 6;
+    ctx.beginPath(); ctx.arc(kx, by + bh / 2, 12, 0, Math.PI * 2); ctx.fill();
+    // ON/OFF label on the free side
+    ctx.restore();
+    label(ctx, on ? 'ON' : 'OFF', on ? bx + 16 : bx + bw - 16, p.y, 8, on ? COL.amber : COL.greenDim);
+    port(ctx, p.x, p.y, on, COL.amber);
+  }
+
+  // a lightbulb (the output)
+  function drawLamp(ctx, o, on) {
+    var cx = o.x + 30, cy = o.y;
+    ctx.save();
+    // rays when lit
+    if (on) {
+      ctx.strokeStyle = COL.amber; ctx.lineWidth = 2; ctx.shadowBlur = 12; ctx.shadowColor = COL.amber;
+      for (var r = 0; r < 8; r++) {
+        var a = r * Math.PI / 4;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * 20, cy + Math.sin(a) * 20);
+        ctx.lineTo(cx + Math.cos(a) * 27, cy + Math.sin(a) * 27);
+        ctx.stroke();
+      }
+    }
+    // glass bulb
+    ctx.shadowBlur = on ? 26 : 5; ctx.shadowColor = on ? '#ffe07a' : COL.greenDim;
+    ctx.fillStyle = on ? '#ffe07a' : COL.panel;
+    ctx.strokeStyle = on ? COL.amber : COL.cyan; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, cy, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // filament
+    ctx.strokeStyle = on ? '#a05a00' : COL.greenDim; ctx.lineWidth = 2; ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.moveTo(cx - 5, cy + 4); ctx.lineTo(cx - 2, cy - 4);
+    ctx.lineTo(cx + 2, cy + 4); ctx.lineTo(cx + 5, cy - 4); ctx.stroke();
+    // base
+    ctx.fillStyle = COL.greenDim;
+    ctx.fillRect(cx - 6, cy + 13, 12, 5);
+    ctx.restore();
+    label(ctx, o.name, cx, cy + 30, 9, on ? COL.amber : COL.cyan);
+    port(ctx, o.x, o.y, on, COL.cyan);
+  }
+
   function drawPins(ctx, state, evalRes) {
     var i;
-    for (i = 0; i < state.inputs.length; i++) {
-      var p = state.inputs[i];
-      var on = evalRes && evalRes.values[p.id];
-      // body box to the left of port
-      var bx = p.x - 58, by = p.y - 18;
-      ctx.save();
-      ctx.shadowBlur = on ? 16 : 6; ctx.shadowColor = on ? COL.amber : COL.greenDim;
-      ctx.fillStyle = on ? COL.amber : COL.panel;
-      ctx.strokeStyle = COL.amber; ctx.lineWidth = 3;
-      ctx.fillRect(bx, by, 50, 36); ctx.strokeRect(bx, by, 50, 36);
-      ctx.restore();
-      label(ctx, p.name, bx + 14, p.y, 11, on ? '#000' : COL.amber);
-      label(ctx, on ? '1' : '0', bx + 38, p.y, 13, on ? '#000' : COL.green);
-      port(ctx, p.x, p.y, on, COL.amber);
-    }
-    for (i = 0; i < state.outputs.length; i++) {
-      var o = state.outputs[i];
-      var von = evalRes && evalRes.values[o.id];
-      var ox = o.x + 8, oy = o.y - 18;
-      ctx.save();
-      ctx.shadowBlur = von ? 16 : 6; ctx.shadowColor = von ? COL.cyan : COL.greenDim;
-      ctx.fillStyle = COL.panel; ctx.strokeStyle = COL.cyan; ctx.lineWidth = 3;
-      ctx.fillRect(ox, oy, 64, 36); ctx.strokeRect(ox, oy, 64, 36);
-      ctx.restore();
-      label(ctx, o.name, ox + 22, o.y, 9, COL.cyan);
-      label(ctx, von ? '1' : '0', ox + 52, o.y, 13, von ? COL.cyan : COL.green);
-      port(ctx, o.x, o.y, von, COL.cyan);
-    }
+    for (i = 0; i < state.inputs.length; i++)
+      drawSwitch(ctx, state.inputs[i], evalRes && evalRes.values[state.inputs[i].id]);
+    for (i = 0; i < state.outputs.length; i++)
+      drawLamp(ctx, state.outputs[i], evalRes && evalRes.values[state.outputs[i].id]);
   }
 
   function drawTable(ctx, W, H, level, verifyRes, state) {
@@ -195,15 +234,20 @@ var Render = (function () {
     ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x0, H); ctx.stroke();
     ctx.restore();
 
-    label(ctx, 'TARGET', x0 + TABLE_W / 2, 26, 12, COL.cyan);
-    label(ctx, 'TRUTH TABLE', x0 + TABLE_W / 2, 44, 8, COL.greenDim);
+    label(ctx, 'GOAL', x0 + TABLE_W / 2, 26, 12, COL.cyan);
+    label(ctx, 'what the lamp must do', x0 + TABLE_W / 2, 44, 7, COL.greenDim);
 
     var table = Engine.targetTable(level);
     var ins = level.inputs, outs = level.outputs;
     var cols = ins.length + outs.length;
     var pad = 16;
     var colW = (TABLE_W - pad * 2) / cols;
-    var headY = 70;
+    var headY = 78;
+    // group labels: switches | lamp(s)
+    var gInX = x0 + pad + (colW * ins.length) / 2;
+    var gOutX = x0 + pad + colW * ins.length + (colW * outs.length) / 2;
+    label(ctx, ins.length > 1 ? 'SWITCHES' : 'SWITCH', gInX, headY - 16, 7, COL.amber);
+    label(ctx, outs.length > 1 ? 'LAMPS' : 'LAMP', gOutX, headY - 16, 7, '#ffe07a');
     var rowH = Math.min(34, (H - headY - 60) / table.length);
     rowH = Math.max(20, rowH);
 
@@ -317,8 +361,11 @@ var Render = (function () {
       if (!h) return;
       for (var i = 0; i < h.targets.length; i++)
         pulseRing(ctx, h.targets[i].x, h.targets[i].y, COL.magenta, now, h.targets[i].r);
-      var b = boardRect(W, H);
-      label(ctx, h.text, b.x + b.w / 2, 36, 11, COL.cyan);
+      // coach panel drives the text on the coached level; avoid double messaging
+      if (!(GAME.tut && GAME.tut.active)) {
+        var b = boardRect(W, H);
+        label(ctx, h.text, b.x + b.w / 2, 36, 11, COL.cyan);
+      }
     } else {
       // gentle nudge on higher levels: outputs need wiring
       for (var o = 0; o < state.outputs.length; o++) {
@@ -369,6 +416,14 @@ var Render = (function () {
     drawPalette(ctx, H, level);
     drawTable(ctx, W, H, level, GAME.verify, state);
     drawHints(ctx, W, H, now);
+
+    // persistent wire legend (answers "why do lines light up?")
+    var lx = PALETTE_W + 14, ly = H - 22;
+    ctx.save();
+    ctx.strokeStyle = COL.cyan; ctx.lineWidth = 3; ctx.shadowBlur = 8; ctx.shadowColor = COL.cyan;
+    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 26, ly); ctx.stroke();
+    ctx.restore();
+    label(ctx, 'glowing wire = ON (a 1).  dim wire = OFF (a 0)', lx + 34, ly, 8, COL.greenDim, 'left');
 
     // ghost gate being dragged from palette
     if (GAME.mode === 'dragNew') {

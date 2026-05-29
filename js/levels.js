@@ -1,25 +1,29 @@
 // levels.js — the educational ramp. Each level is data-driven.
 // fn: given array of input booleans, returns array of expected output booleans.
+// goal: plain-English objective (switch/lamp framing) shown prominently.
 var LEVELS = [
   {
     id: 'not', name: 'INVERTER',
-    desc: 'A NOT gate flips its input: 0 becomes 1, 1 becomes 0. Make OUT the opposite of A.',
+    goal: 'Make the LAMP turn ON when the switch is OFF — and OFF when it is ON.',
+    desc: 'A NOT gate flips its input: 0 becomes 1, 1 becomes 0.',
     inputs: ['A'], outputs: ['Y'],
     gates: ['NOT'], par: 1,
     fn: function (i) { return [!i[0]]; },
     fact: 'The NOT gate (inverter) is the simplest logic gate. Inside a chip it is just two transistors. You just built a fundamental building block of every computer.'
   },
   {
-    id: 'and', name: 'BOTH TRUE',
-    desc: 'An AND gate outputs 1 only when BOTH inputs are 1. Match the target.',
+    id: 'and', name: 'BOTH ON',
+    goal: 'Light the LAMP only when BOTH switches are ON.',
+    desc: 'An AND gate outputs 1 only when both inputs are 1.',
     inputs: ['A', 'B'], outputs: ['Y'],
     gates: ['AND', 'OR', 'NOT'], par: 1,
     fn: function (i) { return [i[0] && i[1]]; },
     fact: 'AND gates decide "is condition 1 AND condition 2 true?". CPUs use them constantly to mask bits and check multiple flags at once.'
   },
   {
-    id: 'or', name: 'EITHER TRUE',
-    desc: 'An OR gate outputs 1 when AT LEAST ONE input is 1. Match the target.',
+    id: 'or', name: 'EITHER ON',
+    goal: 'Light the LAMP when AT LEAST ONE switch is ON.',
+    desc: 'An OR gate outputs 1 when at least one input is 1.',
     inputs: ['A', 'B'], outputs: ['Y'],
     gates: ['AND', 'OR', 'NOT'], par: 1,
     fn: function (i) { return [i[0] || i[1]]; },
@@ -27,15 +31,17 @@ var LEVELS = [
   },
   {
     id: 'nand', name: 'NOT-AND',
-    desc: 'Build a NAND: output 0 only when both inputs are 1, otherwise 1. You have AND and NOT.',
+    goal: 'Light the LAMP in every case EXCEPT when both switches are ON.',
+    desc: 'A NAND outputs 0 only when both inputs are 1. Build it from AND + NOT.',
     inputs: ['A', 'B'], outputs: ['Y'],
     gates: ['AND', 'OR', 'NOT'], par: 2,
     fn: function (i) { return [!(i[0] && i[1])]; },
     fact: 'NAND is "universal": you can build EVERY other gate using only NANDs. Some real chips are made almost entirely of NAND gates. Mind = blown.'
   },
   {
-    id: 'xor', name: 'DIFFERENCE',
-    desc: 'XOR outputs 1 when the inputs DIFFER. Build it from AND, OR and NOT (no XOR gate!).',
+    id: 'xor', name: 'DIFFERENT',
+    goal: 'Light the LAMP only when the two switches are DIFFERENT. Use AND, OR and NOT.',
+    desc: 'XOR outputs 1 when the inputs differ. There is no XOR gate here — build it!',
     inputs: ['A', 'B'], outputs: ['Y'],
     gates: ['AND', 'OR', 'NOT'], par: 4,
     fn: function (i) { return [i[0] !== i[1]]; },
@@ -43,7 +49,8 @@ var LEVELS = [
   },
   {
     id: 'mux', name: 'SELECTOR',
-    desc: 'A 2-to-1 multiplexer: when S=0 output A, when S=1 output B. Inputs are A, B, S.',
+    goal: 'Switch S chooses: when S is OFF send A to the lamp, when S is ON send B.',
+    desc: 'A 2-to-1 multiplexer. Inputs are A, B and the selector S.',
     inputs: ['A', 'B', 'S'], outputs: ['Y'],
     gates: ['AND', 'OR', 'NOT'], par: 4,
     fn: function (i) { return [i[2] ? i[1] : i[0]]; },
@@ -51,7 +58,8 @@ var LEVELS = [
   },
   {
     id: 'halfadder', name: 'HALF ADDER',
-    desc: 'Add two bits! SUM = A XOR B, CARRY = A AND B. Two outputs to satisfy at once.',
+    goal: 'Add two bits: light SUM when the switches differ, light CARRY when both are on.',
+    desc: 'SUM = A XOR B, CARRY = A AND B. Two lamps to satisfy at once.',
     inputs: ['A', 'B'], outputs: ['SUM', 'CARRY'],
     gates: ['AND', 'OR', 'NOT', 'XOR'], par: 2,
     fn: function (i) { return [i[0] !== i[1], i[0] && i[1]]; },
@@ -59,7 +67,8 @@ var LEVELS = [
   },
   {
     id: 'fulladder', name: 'FULL ADDER',
-    desc: 'Add THREE bits (A, B, carry-in). Output SUM and carry-out. This is the core of a CPU adder.',
+    goal: 'Add THREE bits (A, B and a carry-in). Light the SUM lamp and the carry-out lamp.',
+    desc: 'The core of a CPU adder. Output SUM and Cout for A + B + Cin.',
     inputs: ['A', 'B', 'Cin'], outputs: ['SUM', 'Cout'],
     gates: ['AND', 'OR', 'NOT', 'XOR'], par: 5,
     fn: function (i) {

@@ -138,7 +138,7 @@ function spread(n, lo, hi) {
 
 function layoutPins(w, h) {
   var s = GAME.state;
-  var inX = PALETTE_W + 78;
+  var inX = PALETTE_W + 96;
   var outX = w - TABLE_W - 78;
   var top = h * 0.18, bot = h * 0.82;
   var iy = spread(s.inputs.length, top, bot);
@@ -164,11 +164,68 @@ function loadLevel(idx) {
 
   $('hud-level').textContent = 'LVL ' + (idx + 1);
   $('hud-name').textContent = lv.name;
-  $('level-desc').textContent = lv.desc;
+  $('level-desc').textContent = 'GOAL: ' + lv.goal;
   show('game');      // reveal first so the canvas has real dimensions...
   resize();          // ...then size the backing store + lay out pins
+  startCoach(idx);
   recompute();
   Audio8.startMusic();
+}
+
+// ---------- step-by-step coach (first level) ----------
+var COACH_STEPS = [
+  { manual: true, text: 'Meet your parts: the SWITCH on the left, the LAMP on the right. Your job — make the lamp obey the GOAL panel. Right now the lamp is dead. Let’s wire it to life!' },
+  { text: 'STEP 1 — DRAG the NOT gate from the palette onto the board. A gate is a tiny decision-maker.',
+    done: function (s) { return s.gates.length > 0; } },
+  { text: 'STEP 2 — Feed the switch IN: click the switch’s ◉ port, then the gate’s left port.',
+    done: function (s) {
+      for (var i = 0; i < s.gates.length; i++) {
+        var w = Engine.feedingWire(s, s.gates[i].id, 0);
+        if (w && /^in/.test(w.from.node)) return true;
+      }
+      return false;
+    } },
+  { text: 'STEP 3 — Now connect the gate’s ◉ output to the LAMP. Watch: a glowing wire = electricity flowing = a “1”.',
+    done: function (s) { return !!Engine.feedingWire(s, s.outputs[0].id, 0); } },
+  { manual: true, text: '⚡ The lamp lit up! The NOT gate flips the signal, so the lamp shows the OPPOSITE of the switch. It now matches the goal for every setting — you’ll see VERIFIED. That’s the whole game!' }
+];
+
+function startCoach(idx) {
+  var on = (idx === 0);
+  GAME.tut = { active: on, step: 0 };
+  var el = $('coach');
+  if (!on) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  updateCoach();
+}
+
+function updateCoach() {
+  if (!GAME.tut || !GAME.tut.active) return;
+  var step = COACH_STEPS[GAME.tut.step];
+  if (!step) { $('coach').classList.add('hidden'); GAME.tut.active = false; return; }
+  $('coach-text').textContent = step.text;
+  var btn = $('coach-btn');
+  if (step.manual) { btn.textContent = (GAME.tut.step === COACH_STEPS.length - 1) ? 'GOT IT ✓' : 'NEXT ▸'; btn.style.display = ''; }
+  else { btn.style.display = 'none'; }
+}
+
+function coachNext() {
+  if (!GAME.tut || !GAME.tut.active) return;
+  GAME.tut.step++;
+  if (GAME.tut.step >= COACH_STEPS.length) { $('coach').classList.add('hidden'); GAME.tut.active = false; return; }
+  updateCoach();
+}
+
+// auto-advance action steps as the player completes them
+function tutCheck() {
+  if (!GAME.tut || !GAME.tut.active) return;
+  var guard = 0;
+  while (guard++ < 10) {
+    var step = COACH_STEPS[GAME.tut.step];
+    if (!step || step.manual || !step.done) break;
+    if (step.done(GAME.state)) { GAME.tut.step++; updateCoach(); Audio8.play('blip'); }
+    else break;
+  }
 }
 
 // ---------- circuit edits ----------
@@ -180,6 +237,7 @@ function addGate(type, x, y) {
   y = Math.max(6, Math.min(H() - GH - 6, y));
   GAME.state.gates.push({ id: newId(), type: type, x: x, y: y });
   Audio8.play('place');
+  Audio8.nextVariation();
   FX.burst(x + GW / 2, y + GH / 2, '#3bf08a', 10, 130);
   FX.shake(3);
   recompute();
@@ -224,6 +282,8 @@ function recompute() {
   $('hud-gates').textContent = 'GATES ' + g + ' / PAR ' + GAME.level.par;
   $('hud-status').textContent = GAME.verify.solved ? '● VERIFIED' : '○ INCOMPLETE';
   $('hud-status').style.color = GAME.verify.solved ? '#3bf08a' : '#ffb000';
+
+  tutCheck();
 
   if (GAME.verify.solved && !GAME.wasSolved && !GAME.solvedShown) onSolve();
   GAME.wasSolved = GAME.verify.solved;
@@ -275,7 +335,7 @@ function hitInputPinBody(x, y) {
   var s = GAME.state;
   for (var i = 0; i < s.inputs.length; i++) {
     var p = s.inputs[i];
-    if (x >= p.x - 58 && x <= p.x - 8 && y >= p.y - 18 && y <= p.y + 18) return p;
+    if (x >= p.x - 80 && x <= p.x - 6 && y >= p.y - 18 && y <= p.y + 18) return p;
   }
   return null;
 }
@@ -518,6 +578,8 @@ window.addEventListener('load', function () {
     GAME.solvedShown = false; GAME.wasSolved = false; recompute();
   };
   $('btn-tomenu').onclick = function () { gotoMenu(); };
+  $('coach-btn').onclick = function () { coachNext(); };
+  $('coach-skip').onclick = function () { $('coach').classList.add('hidden'); if (GAME.tut) GAME.tut.active = false; };
 
   // canvas pointer events
   canvas.addEventListener('mousedown', onDown);
