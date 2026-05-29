@@ -6,7 +6,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <title>SILICON // logic gate trainer</title>
-<link rel="stylesheet" href="css/style.css?v=25">
+<link rel="stylesheet" href="css/style.css?v=26">
 </head>
 <body>
 <div id="crt">
@@ -48,15 +48,7 @@
   <!-- How to play -->
   <div id="how" class="screen hidden">
     <h2>HOW TO PLAY</h2>
-    <div class="how-body">
-      <p><b>SWITCHES &amp; LAMP:</b> flip the SWITCHES on the left (click them) to control the LAMP on the right.</p>
-      <p><b>THE GOAL (top strip):</b> each box is one CASE — a switch setting. A lit box ● means the lamp should be ON for that case; a dark box ○ means OFF. The goal never changes.</p>
-      <p><b>CASES:</b> 1 switch = 2 cases, 2 switches = 4, and so on. Your circuit must be right for EVERY case. Flip switches to visit each one (the cyan cursor shows where you are).</p>
-      <p><b>WIRE:</b> click one ◉ port, then another, to run a wire. A <b>glowing</b> wire carries a 1 (ON); a dim wire is 0 (OFF).</p>
-      <p><b>GATES:</b> drag a gate from the left palette onto the board to transform signals. Right-click a gate or wire to delete it.</p>
-      <p><b>WIN:</b> turn every case green (✓). Beat <b>PAR</b> (fewest gates) for a perfect score.</p>
-      <p class="dim">A computer is just billions of these. You're about to build the first few.</p>
-    </div>
+    <canvas id="how-canvas"></canvas>
     <button class="big-btn back-btn">◂ BACK</button>
   </div>
 
@@ -104,12 +96,12 @@
   </div>
 </div>
 
-<script src="js/storage.js?v=25"></script>
-<script src="js/audio.js?v=25"></script>
-<script src="js/levels.js?v=25"></script>
-<script src="js/engine.js?v=25"></script>
-<script src="js/fx.js?v=25"></script>
-<script src="js/render.js?v=25"></script>
-<script src="js/game.js?v=25"></script>
+<script src="js/storage.js?v=26"></script>
+<script src="js/audio.js?v=26"></script>
+<script src="js/levels.js?v=26"></script>
+<script src="js/engine.js?v=26"></script>
+<script src="js/fx.js?v=26"></script>
+<script src="js/render.js?v=26"></script>
+<script src="js/game.js?v=26"></script>
 </body>
 </html>

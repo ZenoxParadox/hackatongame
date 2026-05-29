@@ -123,10 +123,12 @@ h2 { font-size: 28px; color: var(--cyan); text-shadow: 0 0 10px var(--cyan); mar
 }
 .big-btn:active { transform: translate(2px,2px); }
 
-/* How to play */
-.how-body { max-width: 720px; text-align: left; font-size: 12px; line-height: 2.1; }
-.how-body b { color: var(--cyan); }
-.how-body .dim { color: var(--amber); margin-top: 16px; }
+/* How to play — illustrated canvas */
+#how-canvas {
+  width: 760px; max-width: 92%; height: 460px;
+  display: block; image-rendering: pixelated;
+  border: 2px solid var(--green-dim); background: rgba(6,10,6,0.6);
+}
 
 /* Level select */
 #level-grid {

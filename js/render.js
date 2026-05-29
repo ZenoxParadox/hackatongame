@@ -491,6 +491,56 @@ var Render = (function () {
     }
   }
 
+  // illustrated HOW TO PLAY — draws the real game pieces with tiny labels
+  function drawHowTo(ctx, W, H, now) {
+    ctx.clearRect(0, 0, W, H);
+    var rows = 6, top = 18, rh = (H - top - 14) / rows, tx = 200, icx = 96;
+    function cy(i) { return top + rh * (i + 0.5); }
+    function cap(i, head, hcol, sub) {
+      label(ctx, head, tx, cy(i) - 9, 11, hcol, 'left');
+      label(ctx, sub, tx, cy(i) + 10, 9, COL.greenDim, 'left');
+    }
+
+    // 1) switches
+    drawSwitch(ctx, { x: 150, y: cy(0), name: 'A', value: false }, false);
+    cap(0, 'SWITCHES', COL.amber, 'click them to flip ON / OFF');
+
+    // 2) lamp
+    bulb(ctx, icx, cy(1), true, false);
+    cap(1, 'THE LAMP', COL.cyan, 'your output — make it match the goal');
+
+    // 3) wire
+    wire(ctx, icx - 40, cy(2), icx + 40, cy(2), true, now, COL.cyan);
+    port(ctx, icx - 40, cy(2), true, COL.amber);
+    port(ctx, icx + 40, cy(2), true, COL.cyan);
+    cap(2, 'WIRES', COL.green, 'click one ◉ port then another · glowing = 1, dim = 0');
+
+    // 4) gate
+    var gx = icx - 30, gy = cy(3) - 18;
+    ctx.save(); ctx.shadowBlur = 8; ctx.shadowColor = COL.green;
+    ctx.fillStyle = COL.panel; ctx.strokeStyle = COL.green; ctx.lineWidth = 2;
+    ctx.fillRect(gx, gy, 60, 36); ctx.strokeRect(gx, gy, 60, 36); ctx.restore();
+    label(ctx, 'AND', gx + 30, gy + 18, 11, COL.green);
+    cap(3, 'GATES', COL.green, 'drag from the palette to transform signals');
+
+    // 5) the goal strip (sample ○ ● ● ○)
+    var pat = [false, true, true, false];
+    for (var k = 0; k < 4; k++) {
+      var dx = icx - 45 + k * 28;
+      ctx.save();
+      if (pat[k]) { ctx.fillStyle = '#ffe680'; ctx.shadowBlur = 8; ctx.shadowColor = COL.amber;
+        ctx.beginPath(); ctx.arc(dx, cy(4), 7, 0, 6.29); ctx.fill(); }
+      else { ctx.strokeStyle = COL.greenDim; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(dx, cy(4), 7, 0, 6.29); ctx.stroke(); }
+      ctx.restore();
+    }
+    cap(4, 'THE GOAL', COL.amber, 'each box = one switch setting · ● lamp ON  ○ OFF');
+
+    // 6) win
+    for (var w = 0; w < 4; w++) label(ctx, '✓', icx - 42 + w * 28, cy(5), 12, COL.green);
+    cap(5, 'WIN', COL.green, 'flip switches to visit every case — turn them all green');
+  }
+
   function draw(ctx, W, H, now) {
     var state = GAME.state, level = GAME.level;
     ctx.clearRect(0, 0, W, H);
@@ -543,5 +593,5 @@ var Render = (function () {
     }
   }
 
-  return { draw: draw };
+  return { draw: draw, drawHowTo: drawHowTo };
 })();

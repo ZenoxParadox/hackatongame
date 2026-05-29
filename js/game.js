@@ -15,6 +15,7 @@ var GAME = {
 
 var canvas, ctx, dpr = 1;
 var bgCanvas, bgCtx;
+var howCanvas, howCtx;
 
 function $(id) { return document.getElementById(id); }
 function show(id) {
@@ -44,6 +45,10 @@ function resize() {
   if (bgCanvas) {
     bgCanvas.width = Math.floor(bgCanvas.clientWidth * dpr);
     bgCanvas.height = Math.floor(bgCanvas.clientHeight * dpr);
+  }
+  if (howCanvas) {
+    howCanvas.width = Math.floor(howCanvas.clientWidth * dpr);
+    howCanvas.height = Math.floor(howCanvas.clientHeight * dpr);
   }
 }
 
@@ -550,6 +555,11 @@ function loop(now) {
     if (!$('menu').classList.contains('hidden')) drawTitle(now);
     else { bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0); bgCtx.clearRect(0, 0, bgCanvas.clientWidth, bgCanvas.clientHeight); }
   }
+  // illustrated how-to-play guide
+  if (howCtx && !$('how').classList.contains('hidden')) {
+    howCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    Render.drawHowTo(howCtx, howCanvas.clientWidth, howCanvas.clientHeight, now);
+  }
   if (!$('game').classList.contains('hidden')) {
     FX.step(now);
     var o = FX.offset();
@@ -569,13 +579,14 @@ function loop(now) {
 window.addEventListener('load', function () {
   canvas = $('board'); ctx = canvas.getContext('2d');
   bgCanvas = $('bg'); bgCtx = bgCanvas.getContext('2d');
+  howCanvas = $('how-canvas'); howCtx = howCanvas.getContext('2d');
 
   bootSequence();
 
   $('boot-start').onclick = function () { Audio8.init(); Audio8.startMusic('menu'); show('menu'); };
   $('btn-play').onclick = function () { Audio8.init(); loadLevel(firstUnsolved()); };
   $('btn-levels').onclick = function () { Audio8.init(); buildLevelSelect(); show('levelselect'); };
-  $('btn-how').onclick = function () { show('how'); };
+  $('btn-how').onclick = function () { show('how'); resize(); };
   var backs = document.querySelectorAll('.back-btn');
   for (var i = 0; i < backs.length; i++) backs[i].onclick = function () { show('menu'); };
 
@@ -621,6 +632,8 @@ window.addEventListener('load', function () {
   if (m) {
     var n = parseInt(m[1], 10);
     if (n >= 0 && n < LEVELS.length) loadLevel(n);
+  } else if (/[?&]how/.test(location.search)) {
+    show('how'); resize();
   } else if (/[?&]menu/.test(location.search)) {
     show('menu');
   }
