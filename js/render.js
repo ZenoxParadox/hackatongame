@@ -328,9 +328,10 @@ var Render = (function () {
     var okCount = 0;
     if (verifyRes) for (var rr = 0; rr < verifyRes.rows.length; rr++) if (verifyRes.rows[rr].ok) okCount++;
     var total = table.length;
-    label(ctx, '▶ = your switches now', x0 + TABLE_W / 2, H - 48, 7, COL.cyan);
-    label(ctx, solved ? 'ALL ' + total + ' SETTINGS MATCH!' : ('MATCHING  ' + okCount + ' / ' + total),
-          x0 + TABLE_W / 2, H - 30, 9, solved ? COL.green : COL.amber);
+    label(ctx, '▶ = your switches now', x0 + TABLE_W / 2, H - 56, 7, COL.cyan);
+    label(ctx, 'WIN: make EVERY row ✓', x0 + TABLE_W / 2, H - 40, 8, COL.greenDim);
+    label(ctx, solved ? '★ ALL ' + total + ' ROWS ✓ ★' : (okCount + ' / ' + total + ' rows ✓'),
+          x0 + TABLE_W / 2, H - 22, 10, solved ? COL.green : COL.amber);
   }
 
   // expanding pulse rings to point at what to click next

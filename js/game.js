@@ -202,40 +202,65 @@ var COACH_BY_LEVEL = {
 function startCoach(idx) {
   var steps = COACH_BY_LEVEL[idx];
   GAME.tut = { active: !!steps, step: 0, steps: steps || [] };
-  var el = $('coach');
-  if (!steps) { el.classList.add('hidden'); return; }
-  el.classList.remove('hidden');
-  updateCoach();
+  refreshCoach();
 }
 
-function updateCoach() {
-  if (!GAME.tut || !GAME.tut.active) return;
-  var steps = GAME.tut.steps;
-  var step = steps[GAME.tut.step];
-  if (!step) { $('coach').classList.add('hidden'); GAME.tut.active = false; return; }
-  $('coach-text').textContent = step.text;
-  var btn = $('coach-btn');
-  if (step.manual) { btn.textContent = (GAME.tut.step === steps.length - 1) ? 'GOT IT ✓' : 'NEXT ▸'; btn.style.display = ''; }
-  else { btn.style.display = 'none'; }
+// reactive teaching: catch the exact mistake the player just made
+function getReactiveHint(s, level) {
+  if (!level) return null;
+  // wiring the lamp STRAIGHT from a switch makes it a copy — but some goals need the opposite
+  var w = Engine.feedingWire(s, s.outputs[0].id, 0);
+  var directCopy = w && /^in/.test(w.from.node);
+  if (directCopy && level.id === 'not') {
+    return '⚠ A straight wire makes the lamp COPY the switch — but this goal wants the OPPOSITE. ' +
+           'Flip the switch: the lamp is wrong BOTH ways (both rows show ✗). ' +
+           'Add a NOT gate: wire switch → NOT → lamp. The NOT flips the signal.';
+  }
+  return null;
+}
+
+// single source of truth for what the coach box shows
+function refreshCoach() {
+  var el = $('coach'), txt = $('coach-text'), btn = $('coach-btn'), skip = $('coach-skip');
+  var reactive = getReactiveHint(GAME.state, GAME.level);
+  if (reactive) {
+    el.classList.remove('hidden');
+    txt.textContent = reactive;
+    btn.style.display = 'none'; skip.style.display = 'none';
+    return;
+  }
+  if (GAME.tut && GAME.tut.active) {
+    var step = GAME.tut.steps[GAME.tut.step];
+    if (!step) { el.classList.add('hidden'); txt.textContent = ''; GAME.tut.active = false; return; }
+    el.classList.remove('hidden');
+    txt.textContent = step.text;
+    skip.style.display = '';
+    if (step.manual) { btn.textContent = (GAME.tut.step === GAME.tut.steps.length - 1) ? 'GOT IT ✓' : 'NEXT ▸'; btn.style.display = ''; }
+    else { btn.style.display = 'none'; }
+    return;
+  }
+  el.classList.add('hidden'); txt.textContent = '';
 }
 
 function coachNext() {
   if (!GAME.tut || !GAME.tut.active) return;
   GAME.tut.step++;
-  if (GAME.tut.step >= GAME.tut.steps.length) { $('coach').classList.add('hidden'); GAME.tut.active = false; return; }
-  updateCoach();
+  if (GAME.tut.step >= GAME.tut.steps.length) { GAME.tut.active = false; }
+  refreshCoach();
 }
 
 // auto-advance action steps as the player completes them
 function tutCheck() {
-  if (!GAME.tut || !GAME.tut.active) return;
-  var guard = 0;
-  while (guard++ < 10) {
-    var step = GAME.tut.steps[GAME.tut.step];
-    if (!step || step.manual || !step.done) break;
-    if (step.done(GAME.state)) { GAME.tut.step++; updateCoach(); Audio8.play('blip'); }
-    else break;
+  if (GAME.tut && GAME.tut.active) {
+    var guard = 0;
+    while (guard++ < 10) {
+      var step = GAME.tut.steps[GAME.tut.step];
+      if (!step || step.manual || !step.done) break;
+      if (step.done(GAME.state)) { GAME.tut.step++; Audio8.play('blip'); }
+      else break;
+    }
   }
+  refreshCoach();
 }
 
 // ---------- circuit edits ----------
