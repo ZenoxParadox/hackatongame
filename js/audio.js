@@ -82,13 +82,15 @@ var Audio8 = (function () {
       tone(70, 0.5, 'sawtooth', sfxGain, 0.4, 30);
       noise(0.45, 0.5);
     },
-    // dragon roar — layered low growl with grit + a snarl up at the end
+    // dragon roar — big "RRRAAAWWR": growl down, then a snarl up, gritty + loud
     roar: function () {
-      tone(115, 0.75, 'sawtooth', sfxGain, 0.42, 55);
-      tone(82, 0.85, 'sawtooth', sfxGain, 0.36, 48);
-      tone(58, 0.9, 'square', sfxGain, 0.26, 70);
-      tone(150, 0.4, 'sawtooth', sfxGain, 0.22, 240, 0.5); // snarl rising at the tail
-      noise(0.7, 0.28);
+      tone(150, 0.5, 'sawtooth', sfxGain, 0.7, 60);          // growl down
+      tone(95, 0.55, 'sawtooth', sfxGain, 0.6, 52);
+      tone(58, 0.6, 'square', sfxGain, 0.45, 46);            // sub-rumble
+      tone(80, 0.55, 'sawtooth', sfxGain, 0.65, 230, 0.45);  // snarl rising (delayed)
+      tone(130, 0.45, 'square', sfxGain, 0.5, 340, 0.48);
+      noise(0.6, 0.5);
+      noise(0.45, 0.35);
     },
     // verdict when a RUN finishes with failures — a descending "wah-wah", distinct
     // from the short per-case buzz

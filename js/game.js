@@ -281,8 +281,8 @@ function cineDragon(c, hx, baseY, t) {
 }
 function cineEvents(e, prev, W, H) {
   function crossed(m) { return prev < m && e >= m; }
-  if (crossed(3500)) { Audio8.play('roar'); FX.shake(6); }      // dragon enters
-  if (crossed(10200)) { Audio8.play('roar'); }                  // and again mid-carnage
+  if (crossed(6200)) { Audio8.play('roar'); FX.shake(14); }     // dragon center-stage, big roar
+  if (crossed(12000)) { Audio8.play('roar'); FX.shake(10); }    // a parting roar
   if (crossed(4200)) { Audio8.play('boom'); FX.shake(8); }
   var barrage = [7100, 7800, 8500, 9200, 9900, 10600, 11300];
   for (var i = 0; i < barrage.length; i++) if (crossed(barrage[i])) {
