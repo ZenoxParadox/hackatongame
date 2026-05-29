@@ -566,6 +566,35 @@ var Render = (function () {
     label(ctx, text, r.x + r.w / 2, r.y + r.h / 2, 11, hot ? '#000' : color);
   }
 
+  // a burning fuse along the bottom = time running out (reuses the wire spark look)
+  function drawFuse(ctx, W, H, b, now) {
+    if (typeof timeFrac !== 'function' || GAME.solvedShown) return;
+    var frac = timeFrac();
+    var x0 = b.x + 130, x1 = W - 20, y = H - 12;     // leave room for RESET on the left
+    var tipX = x0 + (x1 - x0) * frac;
+    var col = frac > 0.33 ? COL.green : (frac > 0.13 ? COL.amber : COL.red);
+    ctx.save();
+    // charred (spent) part
+    ctx.strokeStyle = '#2a1d1d'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+    // lit (remaining) part, glowing
+    ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.shadowBlur = 12; ctx.shadowColor = col;
+    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(tipX, y); ctx.stroke();
+    // sparks racing toward the ember
+    for (var d = 0; d < 6; d++) {
+      var t = (((now / 360) + d / 6) % 1);
+      var px = x0 + (tipX - x0) * t;
+      ctx.beginPath(); ctx.arc(px, y, 1.6, 0, 6.29); ctx.fillStyle = '#fff'; ctx.fill();
+    }
+    // the burning ember at the tip
+    var em = 5 + Math.sin(now / 70) * 1.5;
+    ctx.beginPath(); ctx.arc(tipX, y, em, 0, 6.29);
+    ctx.fillStyle = col; ctx.shadowBlur = 18; ctx.shadowColor = col; ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(tipX, y, 2, 0, 6.29); ctx.fill();
+    ctx.restore();
+    label(ctx, 'TIME', x0 - 6, y, 7, COL.greenDim, 'right');
+  }
+
   // on-board controls: RUN sits with the goal (top); RESET sits with the board.
   function drawControls(ctx, W, H, b) {
     GAME.runBtnRect = null; GAME.resetBtnRect = null;
@@ -629,6 +658,7 @@ var Render = (function () {
     drawPalette(ctx, H, level);
     drawCaseStrip(ctx, W, H, state, GAME.verify);
     drawHints(ctx, W, H, now);
+    drawFuse(ctx, W, H, b, now);
     drawControls(ctx, W, H, b);
 
     // ghost gate being dragged from palette

@@ -11,7 +11,7 @@ var GAME = {
   eval: null, verify: null,
   run: null, results: null,
   runBtnRect: null, resetBtnRect: null,
-  timing: false, timeStart: null, elapsed: 0,
+  timing: false, elapsed: 0, budgetMs: 90000, lastFrame: 0,
   wasSolved: false, solvedShown: false,
   nextId: 1
 };
@@ -162,7 +162,8 @@ function loadLevel(idx) {
   GAME.mode = 'idle'; GAME.dragNew = GAME.dragGate = GAME.wiring = null;
   GAME.wasSolved = false; GAME.solvedShown = false; GAME.nextId = 1;
   GAME.run = null; GAME.results = null;
-  GAME.timing = true; GAME.timeStart = null; GAME.elapsed = 0;
+  GAME.timing = true; GAME.elapsed = 0; GAME.lastFrame = 0;
+  GAME.budgetMs = (lv.time || 90) * 1000;
   if (typeof FX !== 'undefined') FX.clear();
 
   // variable switches first...
@@ -560,10 +561,26 @@ function onContext(e) {
   if (w) { removeWire(w); }
 }
 
+// fraction of the fuse remaining (0..1), for the bottom fuse animation
+function timeFrac() { return GAME.budgetMs ? Math.max(0, 1 - GAME.elapsed / GAME.budgetMs) : 1; }
+
+// ---------- time up ----------
+function onTimeUp() {
+  GAME.solvedShown = true;     // locks the board + hides RUN/RESET
+  GAME.timing = false;
+  Audio8.play('fail'); FX.shake(14); FX.flash(0.3);
+  $('win-title').textContent = '✗ TIME UP';
+  $('win-stats').innerHTML = 'the fuse burned out!';
+  $('win-fact').textContent = 'Take a breath and try again — you’ve got this.';
+  $('btn-next').style.display = 'none';
+  setTimeout(function () { $('win').classList.remove('hidden'); }, 500);
+}
+
 // ---------- win ----------
 function onSolve() {
   GAME.solvedShown = true;
   GAME.timing = false;               // freeze the clock
+  $('btn-next').style.display = '';  // (may have been hidden by a prior TIME UP)
   Audio8.play('win');
   var gates = GAME.state.gates.length;
   Store.recordSolve(GAME.level.id, gates);
@@ -657,11 +674,14 @@ function loop(now) {
     Render.drawHowTo(howCtx, howCanvas.clientWidth, howCanvas.clientHeight, now);
   }
   if (!$('game').classList.contains('hidden')) {
-    if (GAME.timing) {
-      if (GAME.timeStart == null) GAME.timeStart = now;
-      GAME.elapsed = now - GAME.timeStart;
-    }
-    $('hud-time').textContent = fmtTime(GAME.elapsed);
+    // delta-based countdown; pauses during a RUN animation
+    var dt = GAME.lastFrame ? Math.min(100, now - GAME.lastFrame) : 0;
+    GAME.lastFrame = now;
+    if (GAME.timing && !GAME.run) GAME.elapsed += dt;
+    var remaining = Math.max(0, GAME.budgetMs - GAME.elapsed);
+    $('hud-time').textContent = fmtTime(remaining);
+    $('hud-time').style.color = remaining < 10000 ? '#ff4d4d' : (remaining < 20000 ? '#ffb000' : '#fff');
+    if (GAME.timing && !GAME.run && remaining <= 0 && !GAME.solvedShown) onTimeUp();
     if (GAME.run) runTick(now);
     FX.step(now);
     var o = FX.offset();
