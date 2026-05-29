@@ -137,7 +137,9 @@ var Engine = (function () {
         if (g !== !!expected[oo]) rowOk = false;
       }
       if (!rowOk) solved = false;
-      rows.push({ in: varVals, expected: expected, got: got, ok: rowOk });
+      // a case only counts as "solved/green" once the lamp is actually wired —
+      // otherwise an unconnected (off) lamp would pre-satisfy every want-OFF case
+      rows.push({ in: varVals, expected: expected, got: got, ok: rowOk && allConnected });
     }
     if (!allConnected) solved = false;
     return { solved: solved && valid, valid: valid, rows: rows, allConnected: allConnected };

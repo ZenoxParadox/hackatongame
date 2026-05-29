@@ -222,7 +222,7 @@ var Render = (function () {
   }
 
   // the output: YOUR lamp + a TARGET lamp to match, side by side.
-  function drawLamp(ctx, o, on, want) {
+  function drawLamp(ctx, o, on, want, wired) {
     var yx = o.x + 30, gx = o.x + 86, cy = o.y;
     label(ctx, o.name, (yx + gx) / 2, cy - 28, 8, COL.cyan);
     bulb(ctx, yx, cy, on, false);
@@ -230,9 +230,15 @@ var Render = (function () {
     if (want !== undefined && want !== null) {
       bulb(ctx, gx, cy, !!want, true);
       label(ctx, 'GOAL', gx, cy + 26, 7, '#ffe07a');
-      var ok = (!!on === !!want);
-      label(ctx, ok ? '=' : '≠', (yx + gx) / 2, cy, 12, ok ? COL.green : COL.red);
-      label(ctx, ok ? '✓ match' : '✗ differ', (yx + gx) / 2, cy + 40, 7, ok ? COL.green : COL.red);
+      if (!wired) {
+        // not connected yet — stay consistent with the (red) case strip
+        label(ctx, '?', (yx + gx) / 2, cy, 12, COL.greenDim);
+        label(ctx, 'connect me', (yx + gx) / 2, cy + 40, 7, COL.amber);
+      } else {
+        var ok = (!!on === !!want);
+        label(ctx, ok ? '=' : '≠', (yx + gx) / 2, cy, 12, ok ? COL.green : COL.red);
+        label(ctx, ok ? '✓ match' : '✗ differ', (yx + gx) / 2, cy + 40, 7, ok ? COL.green : COL.red);
+      }
     }
     port(ctx, o.x, o.y, on, COL.cyan);
   }
@@ -264,8 +270,10 @@ var Render = (function () {
       var varVals = state.inputs.filter(function (q) { return !q.fixed; }).map(function (q) { return !!q.value; });
       want = GAME.level.fn(varVals);
     }
-    for (i = 0; i < state.outputs.length; i++)
-      drawLamp(ctx, state.outputs[i], evalRes && evalRes.values[state.outputs[i].id], want ? want[i] : null);
+    for (i = 0; i < state.outputs.length; i++) {
+      var wired = !!Engine.feedingWire(state, state.outputs[i].id, 0);
+      drawLamp(ctx, state.outputs[i], evalRes && evalRes.values[state.outputs[i].id], want ? want[i] : null, wired);
+    }
   }
 
   function drawTable(ctx, W, H, level, verifyRes, state) {
