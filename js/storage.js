@@ -15,6 +15,8 @@ var Store = (function () {
     try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
   }
 
+  if (!data.times) data.times = {};
+
   return {
     // best = fewest gates used to solve a level
     getBest: function (id) { return data.solved[id]; },
@@ -23,6 +25,15 @@ var Store = (function () {
       var prev = data.solved[id];
       if (prev == null || gates < prev) data.solved[id] = gates;
       save();
+    },
+    // best time per level, in ms
+    getBestTime: function (id) { return data.times[id]; },
+    recordTime: function (id, ms) {
+      var prev = data.times[id];
+      var improved = (prev == null || ms < prev);
+      if (improved) data.times[id] = ms;
+      save();
+      return improved;
     },
     solvedCount: function () { return Object.keys(data.solved).length; },
     // audio prefs — default ON when never set

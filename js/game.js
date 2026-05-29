@@ -11,9 +11,15 @@ var GAME = {
   eval: null, verify: null,
   run: null, results: null,
   runBtnRect: null, resetBtnRect: null,
+  timing: false, timeStart: null, elapsed: 0,
   wasSolved: false, solvedShown: false,
   nextId: 1
 };
+
+function fmtTime(ms) {
+  var s = Math.floor((ms || 0) / 1000);
+  return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+}
 
 function inRect(p, r) { return !!(r && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h); }
 function doReset() {
@@ -156,6 +162,7 @@ function loadLevel(idx) {
   GAME.mode = 'idle'; GAME.dragNew = GAME.dragGate = GAME.wiring = null;
   GAME.wasSolved = false; GAME.solvedShown = false; GAME.nextId = 1;
   GAME.run = null; GAME.results = null;
+  GAME.timing = true; GAME.timeStart = null; GAME.elapsed = 0;
   if (typeof FX !== 'undefined') FX.clear();
 
   // variable switches first...
@@ -556,10 +563,14 @@ function onContext(e) {
 // ---------- win ----------
 function onSolve() {
   GAME.solvedShown = true;
+  GAME.timing = false;               // freeze the clock
   Audio8.play('win');
   var gates = GAME.state.gates.length;
   Store.recordSolve(GAME.level.id, gates);
   var perfect = gates <= GAME.level.par;
+  var bestBefore = Store.getBestTime(GAME.level.id);
+  var newRecord = Store.recordTime(GAME.level.id, GAME.elapsed);
+  var best = Store.getBestTime(GAME.level.id);
 
   // celebrate on the board before the modal covers it
   FX.flash(0.7); FX.shake(16);
@@ -568,8 +579,10 @@ function onSolve() {
   FX.burst(b.x + b.w / 2, b.h / 2, '#3bf08a', 30, 280);
 
   $('win-title').textContent = perfect ? '★ PERFECT CIRCUIT ★' : 'CIRCUIT VERIFIED';
-  $('win-stats').textContent = 'GATES USED: ' + gates + '   PAR: ' + GAME.level.par +
-    (perfect ? '   (optimal!)' : '   (try to beat par!)');
+  $('win-stats').textContent =
+    'TIME ' + fmtTime(GAME.elapsed) + (newRecord && bestBefore != null ? ' ★NEW BEST' : '') +
+    '   ·   BEST ' + fmtTime(best) +
+    '   ·   GATES ' + gates + ' / PAR ' + GAME.level.par + (perfect ? ' ★' : '');
   $('win-fact').textContent = GAME.level.fact;
   $('btn-next').style.display = (GAME.levelIdx < LEVELS.length - 1) ? '' : 'none';
   setTimeout(function () { $('win').classList.remove('hidden'); }, 850);
@@ -589,8 +602,10 @@ function buildLevelSelect() {
       cell.className = 'lvl-cell' + (solved ? ' solved' : '') + (unlocked ? '' : ' locked');
       var best = Store.getBest(lv.id);
       var star = solved ? (best <= lv.par ? '★ ' + best : '✓ ' + best) : (unlocked ? '· · ·' : '🔒');
+      var bt = Store.getBestTime(lv.id);
+      var timeLine = (solved && bt != null) ? '<span class="lvl-time">' + fmtTime(bt) + '</span>' : '';
       cell.innerHTML = '<span class="num">' + (i + 1) + '</span>' +
-        '<span>' + lv.name + '</span><span class="star">' + star + '</span>';
+        '<span>' + lv.name + '</span><span class="star">' + star + '</span>' + timeLine;
       if (unlocked) cell.onclick = function () { Audio8.init(); $('win').classList.add('hidden'); loadLevel(i); };
       grid.appendChild(cell);
     })(i);
@@ -640,6 +655,11 @@ function loop(now) {
     Render.drawHowTo(howCtx, howCanvas.clientWidth, howCanvas.clientHeight, now);
   }
   if (!$('game').classList.contains('hidden')) {
+    if (GAME.timing) {
+      if (GAME.timeStart == null) GAME.timeStart = now;
+      GAME.elapsed = now - GAME.timeStart;
+    }
+    $('hud-time').textContent = fmtTime(GAME.elapsed);
     if (GAME.run) runTick(now);
     FX.step(now);
     var o = FX.offset();
@@ -679,12 +699,7 @@ window.addEventListener('load', function () {
   refreshAudioBtns();
 
   $('btn-next').onclick = function () { $('win').classList.add('hidden'); loadLevel(GAME.levelIdx + 1); };
-  $('btn-retry').onclick = function () {
-    $('win').classList.add('hidden');
-    GAME.state.gates = []; GAME.state.wires = [];
-    GAME.state.inputs.forEach(function (p) { p.value = false; });
-    GAME.solvedShown = false; GAME.wasSolved = false; recompute();
-  };
+  $('btn-retry').onclick = function () { $('win').classList.add('hidden'); loadLevel(GAME.levelIdx); };
   $('btn-tomenu').onclick = function () { gotoMenu(); };
   $('coach-btn').onclick = function () { coachNext(); };
   $('coach-skip').onclick = function () { $('coach').classList.add('hidden'); if (GAME.tut) GAME.tut.active = false; };

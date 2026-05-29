@@ -145,6 +145,7 @@ h2 { font-size: 28px; color: var(--cyan); text-shadow: 0 0 10px var(--cyan); mar
 }
 .lvl-cell .num { font-size: 18px; color: var(--cyan); }
 .lvl-cell .star { color: var(--amber); font-size: 12px; }
+.lvl-cell .lvl-time { color: var(--cyan); font-size: 9px; }
 .lvl-cell.locked { opacity: 0.35; cursor: not-allowed; }
 .lvl-cell.solved { border-color: var(--green); }
 .lvl-cell:not(.locked):hover { background: var(--green); color: #000; box-shadow: 0 0 16px var(--green); }
@@ -160,6 +161,7 @@ h2 { font-size: 28px; color: var(--cyan); text-shadow: 0 0 10px var(--cyan); mar
   text-shadow: 0 0 5px var(--green);
 }
 #hud-level { color: var(--cyan); }
+#hud-time { color: #fff; text-shadow: 0 0 6px var(--cyan); }
 #hud-status { color: var(--amber); }
 .hud-spacer { flex: 1; }
 .mini-btn {
