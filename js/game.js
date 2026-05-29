@@ -139,8 +139,8 @@ function spread(n, lo, hi) {
 function layoutPins(w, h) {
   var s = GAME.state;
   var inX = PALETTE_W + 96;
-  var outX = w - TABLE_W - 78;
-  var top = h * 0.18, bot = h * 0.82;
+  var outX = w - 150;   // leave room on the right for YOUR + GOAL lamps
+  var top = h * 0.22, bot = h * 0.82;
   var iy = spread(s.inputs.length, top, bot);
   for (var i = 0; i < s.inputs.length; i++) { s.inputs[i].x = inX; s.inputs[i].y = iy[i]; }
   var oy = spread(s.outputs.length, h * 0.30, h * 0.70);

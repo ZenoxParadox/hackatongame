@@ -1,6 +1,6 @@
 // render.js — canvas drawing + shared geometry. Reads the global GAME object.
 var PALETTE_W = 152;
-var TABLE_W = 246;
+var TABLE_W = 0;   // truth-table panel removed — goal now lives in the game area
 var GW = 88, GH = 58, PORT_R = 7;
 
 var COL = {
@@ -191,39 +191,48 @@ var Render = (function () {
     port(ctx, p.x, p.y, on, COL.amber);
   }
 
-  // a lightbulb (the output). `want` = what it should be for the CURRENT switches.
-  function drawLamp(ctx, o, on, want) {
-    var cx = o.x + 34, cy = o.y;
+  // a single bulb. ghost=true draws the TARGET (hollow, double-ring) style.
+  function bulb(ctx, cx, cy, on, ghost) {
     ctx.save();
-    // rays when lit
     if (on) {
-      ctx.strokeStyle = '#ffe07a'; ctx.lineWidth = 2; ctx.shadowBlur = 12; ctx.shadowColor = COL.amber;
+      ctx.strokeStyle = '#ffe07a'; ctx.lineWidth = 2;
+      ctx.shadowBlur = 12; ctx.shadowColor = COL.amber; ctx.globalAlpha = ghost ? 0.5 : 1;
       for (var r = 0; r < 8; r++) {
         var a = r * Math.PI / 4;
         ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(a) * 19, cy + Math.sin(a) * 19);
-        ctx.lineTo(cx + Math.cos(a) * 26, cy + Math.sin(a) * 26);
+        ctx.moveTo(cx + Math.cos(a) * 18, cy + Math.sin(a) * 18);
+        ctx.lineTo(cx + Math.cos(a) * 25, cy + Math.sin(a) * 25);
         ctx.stroke();
       }
+      ctx.globalAlpha = 1;
     }
-    // glass bulb (clean — no filament that looks like a letter)
-    ctx.shadowBlur = on ? 28 : 5; ctx.shadowColor = on ? '#ffe07a' : COL.greenDim;
-    ctx.fillStyle = on ? '#ffe680' : COL.panel;
-    ctx.strokeStyle = on ? COL.amber : COL.cyan; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(cx, cy, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    // screw base
-    ctx.fillStyle = on ? COL.amber : COL.greenDim; ctx.shadowBlur = 0;
+    ctx.shadowBlur = on ? (ghost ? 10 : 26) : 4;
+    ctx.shadowColor = on ? '#ffe07a' : COL.greenDim;
+    ctx.fillStyle = ghost ? (on ? 'rgba(255,224,122,0.22)' : COL.panel) : (on ? '#ffe680' : COL.panel);
+    ctx.strokeStyle = on ? COL.amber : (ghost ? COL.greenDim : COL.cyan);
+    ctx.lineWidth = ghost ? 2 : 3;
+    ctx.beginPath(); ctx.arc(cx, cy, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (ghost) { // outer ring marks it as the TARGET
+      ctx.globalAlpha = 0.55; ctx.strokeStyle = '#ffe07a'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(cx, cy, 17, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    ctx.shadowBlur = 0; ctx.fillStyle = on ? COL.amber : COL.greenDim;
     ctx.fillRect(cx - 6, cy + 12, 12, 4);
-    ctx.fillRect(cx - 5, cy + 16, 10, 3);
     ctx.restore();
-    // ON / OFF right inside reach
-    label(ctx, on ? 'ON' : 'OFF', cx, cy + 28, 8, on ? COL.amber : COL.greenDim);
-    label(ctx, o.name, cx, cy + 40, 8, COL.cyan);
-    // live "should be" readout vs current switches
+  }
+
+  // the output: YOUR lamp + a TARGET lamp to match, side by side.
+  function drawLamp(ctx, o, on, want) {
+    var yx = o.x + 30, gx = o.x + 86, cy = o.y;
+    label(ctx, o.name, (yx + gx) / 2, cy - 28, 8, COL.cyan);
+    bulb(ctx, yx, cy, on, false);
+    label(ctx, 'YOURS', yx, cy + 26, 7, COL.cyan);
     if (want !== undefined && want !== null) {
+      bulb(ctx, gx, cy, !!want, true);
+      label(ctx, 'GOAL', gx, cy + 26, 7, '#ffe07a');
       var ok = (!!on === !!want);
-      label(ctx, ok ? '✓ correct' : ('✗ want ' + (want ? 'ON' : 'OFF')),
-            cx, cy + 54, 8, ok ? COL.green : COL.red);
+      label(ctx, ok ? '=' : '≠', (yx + gx) / 2, cy, 12, ok ? COL.green : COL.red);
+      label(ctx, ok ? '✓ match' : '✗ differ', (yx + gx) / 2, cy + 40, 7, ok ? COL.green : COL.red);
     }
     port(ctx, o.x, o.y, on, COL.cyan);
   }
@@ -388,7 +397,7 @@ var Render = (function () {
       // coach panel drives the text on the coached level; avoid double messaging
       if (!(GAME.tut && GAME.tut.active)) {
         var b = boardRect(W, H);
-        label(ctx, h.text, b.x + b.w / 2, 36, 11, COL.cyan);
+        label(ctx, h.text, b.x + b.w / 2, 86, 11, COL.cyan);
       }
     } else {
       // gentle nudge on higher levels: outputs need wiring
@@ -397,6 +406,47 @@ var Render = (function () {
           pulseRing(ctx, state.outputs[o].x, state.outputs[o].y, COL.amber, now, PORT_R);
       }
     }
+  }
+
+  // the case strip: one LED per switch-setting, fills green as you solve each.
+  // Replaces the old truth-table panel — lives in the game area.
+  function drawCaseStrip(ctx, W, H, state, verifyRes) {
+    var n = state.inputs.length, total = 1 << n;
+    var b = boardRect(W, H);
+    var ledW = 16, gap = 14, cell = ledW + gap;
+    var stripW = total * cell - gap;
+    var sx = b.x + (b.w - stripW) / 2;
+    var y = 34;
+    // current switch setting -> which LED is "you are here"
+    var cur = 0;
+    for (var k = 0; k < n; k++) if (state.inputs[k].value) cur |= 1 << (n - 1 - k);
+    var okCount = 0;
+    for (var q = 0; q < total; q++) if (verifyRes && verifyRes.rows[q] && verifyRes.rows[q].ok) okCount++;
+    var allOk = verifyRes && verifyRes.solved;
+
+    label(ctx, allOk ? '★ ALL CASES SOLVED ★' : ('GOAL: light every box green   ' + okCount + ' / ' + total),
+          b.x + b.w / 2, 16, 8, allOk ? COL.green : COL.amber);
+
+    for (var i = 0; i < total; i++) {
+      var rx = sx + i * cell;
+      var ok = verifyRes && verifyRes.rows[i] && verifyRes.rows[i].ok;
+      ctx.save();
+      ctx.shadowBlur = ok ? 12 : 3; ctx.shadowColor = ok ? COL.green : COL.red;
+      ctx.fillStyle = ok ? COL.green : COL.panel;
+      ctx.strokeStyle = ok ? COL.green : COL.red; ctx.lineWidth = 2;
+      ctx.fillRect(rx, y, ledW, ledW); ctx.strokeRect(rx, y, ledW, ledW);
+      if (i === cur) {
+        ctx.strokeStyle = COL.cyan; ctx.lineWidth = 2; ctx.shadowBlur = 8; ctx.shadowColor = COL.cyan;
+        ctx.strokeRect(rx - 4, y - 4, ledW + 8, ledW + 8);
+      }
+      ctx.restore();
+      // little switch-pattern label under each LED (e.g. 01)
+      var pat = '';
+      for (var bb = 0; bb < n; bb++) pat += ((i >> (n - 1 - bb)) & 1) ? '1' : '0';
+      label(ctx, pat, rx + ledW / 2, y + ledW + 10, 6, i === cur ? COL.cyan : COL.greenDim);
+    }
+    label(ctx, '▢ = a switch setting · cyan = your switches now · flip switches to test each',
+          b.x + b.w / 2, y + ledW + 24, 6, COL.greenDim);
   }
 
   function draw(ctx, W, H, now) {
@@ -438,7 +488,7 @@ var Render = (function () {
     }
 
     drawPalette(ctx, H, level);
-    drawTable(ctx, W, H, level, GAME.verify, state);
+    drawCaseStrip(ctx, W, H, state, GAME.verify);
     drawHints(ctx, W, H, now);
 
     // persistent wire legend (answers "why do lines light up?")
