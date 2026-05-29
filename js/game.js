@@ -9,6 +9,7 @@ var GAME = {
   hoverGate: null, hoverPalette: -1,
   paletteCells: [],
   eval: null, verify: null,
+  run: null, results: null,
   wasSolved: false, solvedShown: false,
   nextId: 1
 };
@@ -144,6 +145,7 @@ function loadLevel(idx) {
   GAME.state = { inputs: [], outputs: [], gates: [], wires: [] };
   GAME.mode = 'idle'; GAME.dragNew = GAME.dragGate = GAME.wiring = null;
   GAME.wasSolved = false; GAME.solvedShown = false; GAME.nextId = 1;
+  GAME.run = null; GAME.results = null;
   if (typeof FX !== 'undefined') FX.clear();
 
   // variable switches first...
@@ -160,6 +162,7 @@ function loadLevel(idx) {
   $('hud-name').textContent = lv.name;
   $('level-desc').textContent = '';     // goal now lives visually in the case strip
   $('coach').classList.add('hidden');   // no tutorial — the levels teach themselves
+  $('btn-check').style.display = lv.live ? 'none' : '';  // RUN only on multi-case levels
   show('game');      // reveal first so the canvas has real dimensions...
   resize();          // ...then size the backing store + lay out pins
   recompute();
@@ -305,15 +308,77 @@ function currentInputs() { return GAME.state.inputs.map(function (p) { return p.
 function recompute() {
   GAME.eval = Engine.evalCircuit(GAME.state, currentInputs());
   GAME.verify = Engine.verify(GAME.state, GAME.level);
-  // HUD
-  var g = GAME.state.gates.length;
-  $('hud-gates').textContent = 'GATES ' + g + ' / PAR ' + GAME.level.par;
-  $('hud-status').textContent = GAME.verify.solved ? '● VERIFIED' : '○ INCOMPLETE';
-  $('hud-status').style.color = GAME.verify.solved ? '#3bf08a' : '#ffb000';
+  // editing the circuit invalidates the last RUN result
+  GAME.results = null;
+  updateStatus();
 
-  if (GAME.verify.solved && !GAME.wasSolved && !GAME.solvedShown) onSolve();
+  // the intro (live) level wins instantly; everything else verifies via RUN
+  if (GAME.level.live && GAME.verify.solved && !GAME.wasSolved && !GAME.solvedShown) onSolve();
   GAME.wasSolved = GAME.verify.solved;
 }
+
+function updateStatus() {
+  $('hud-gates').textContent = 'GATES ' + GAME.state.gates.length + ' / PAR ' + GAME.level.par;
+  var el = $('hud-status');
+  if (GAME.level.live) {
+    el.textContent = GAME.verify.solved ? '● LIT' : '○ ...';
+    el.style.color = GAME.verify.solved ? '#3bf08a' : '#ffb000';
+  } else if (GAME.results) {
+    var pass = GAME.results.filter(Boolean).length, tot = GAME.results.length;
+    var allOk = pass === tot;
+    el.textContent = allOk ? '● VERIFIED' : ('✗ ' + pass + ' / ' + tot + ' PASSED');
+    el.style.color = allOk ? '#3bf08a' : '#ff4d4d';
+  } else {
+    el.textContent = '▶ PRESS RUN';
+    el.style.color = '#36e0ff';
+  }
+}
+
+// ---------- RUN: animate through every case like a test runner ----------
+function startRun() {
+  if (GAME.run || GAME.level.live) return;
+  if (GAME.solvedShown) return;
+  // recompute once so verify reflects the current circuit
+  GAME.verify = Engine.verify(GAME.state, GAME.level);
+  GAME.run = {
+    idx: 0, results: [], nextAt: 0,
+    saved: GAME.state.inputs.map(function (p) { return p.value; })
+  };
+  GAME.results = null;
+  Audio8.play('blip');
+}
+
+function runTick(now) {
+  var r = GAME.run; if (!r) return;
+  if (now < r.nextAt) return;
+  var vars = GAME.state.inputs.filter(function (p) { return !p.fixed; });
+  var total = 1 << vars.length;
+
+  if (r.idx < total) {
+    // set the switches to this case so the player SEES it being tested
+    for (var b = 0; b < vars.length; b++) vars[b].value = !!((r.idx >> (vars.length - 1 - b)) & 1);
+    GAME.eval = Engine.evalCircuit(GAME.state, currentInputs());
+    var ok = GAME.verify.rows[r.idx] && GAME.verify.rows[r.idx].ok;
+    r.results.push(!!ok);
+    // juice per case
+    var oy = GAME.state.outputs[0] ? GAME.state.outputs[0].y : H() / 2;
+    if (ok) { Audio8.play('connect'); FX.burst(W() / 2, 46, '#3bf08a', 8, 120); }
+    else { Audio8.play('error'); FX.shake(6); }
+    r.idx++;
+    r.nextAt = now + 430;
+  } else {
+    // done — restore the player's switches, then verdict
+    var allOk = r.results.every(Boolean);
+    GAME.results = r.results.slice();
+    for (var i = 0; i < GAME.state.inputs.length; i++) GAME.state.inputs[i].value = r.saved[i];
+    GAME.eval = Engine.evalCircuit(GAME.state, currentInputs());
+    GAME.run = null;
+    updateStatus();
+    if (allOk) onSolve(); else Audio8.play('error');
+  }
+}
+
+function cancelRun() { if (GAME.run) { for (var i = 0; i < GAME.state.inputs.length; i++) GAME.state.inputs[i].value = GAME.run.saved[i]; GAME.run = null; } }
 
 // ---------- hit testing ----------
 function dist(ax, ay, bx, by) { return Math.hypot(ax - bx, ay - by); }
@@ -403,6 +468,7 @@ function ptrPos(e) {
 
 function onDown(e) {
   Audio8.init();
+  if (GAME.run) return; // ignore board input while a RUN is animating
   var p = ptrPos(e); GAME.ptr = p; GAME.downPos = p; GAME.moved = false;
   GAME.pendingToggle = null;
 
@@ -561,6 +627,7 @@ function loop(now) {
     Render.drawHowTo(howCtx, howCanvas.clientWidth, howCanvas.clientHeight, now);
   }
   if (!$('game').classList.contains('hidden')) {
+    if (GAME.run) runTick(now);
     FX.step(now);
     var o = FX.offset();
     ctx.setTransform(dpr, 0, 0, dpr, o.x * dpr, o.y * dpr);
@@ -590,13 +657,15 @@ window.addEventListener('load', function () {
   var backs = document.querySelectorAll('.back-btn');
   for (var i = 0; i < backs.length; i++) backs[i].onclick = function () { show('menu'); };
 
-  $('btn-quit').onclick = function () { gotoMenu(); };
+  $('btn-quit').onclick = function () { cancelRun(); gotoMenu(); };
   $('btn-reset').onclick = function () {
+    cancelRun();
     GAME.state.gates = []; GAME.state.wires = [];
     GAME.state.inputs.forEach(function (p) { p.value = false; });
     GAME.solvedShown = false; GAME.wasSolved = false;
     Audio8.play('cut'); recompute();
   };
+  $('btn-check').onclick = function () { Audio8.init(); startRun(); };
   // audio toggles (Options menu + in-game HUD share the same state)
   $('btn-options').onclick = function () { Audio8.init(); refreshAudioBtns(); show('options'); };
   $('opt-music').onclick = function () { Audio8.init(); Audio8.toggleMusic(); refreshAudioBtns(); };

@@ -70,9 +70,13 @@ onMove(ev(outPin.x,outPin.y));
 onUp(ev(outPin.x,outPin.y));
 ck('wire gate->out created', GAME.state.wires.length===2);
 
-// 4) it should now be solved & win triggered
-ck('NOT solved via mouse sim', GAME.verify.solved===true);
-ck('onSolve fired (solve latched)', GAME.solvedShown===true);
+// 4) circuit is correct; winning now requires an explicit RUN
+ck('NOT correct (verify)', GAME.verify.solved===true);
+ck('not auto-won before RUN', GAME.solvedShown===false);
+startRun();
+var _t=0, _g=0; while(GAME.run && _g++<60){ _t+=1000; runTick(_t); }
+ck('RUN sweeps all cases', GAME.results && GAME.results.length===2);
+ck('RUN verified -> win latched', GAME.solvedShown===true);
 
 // 5) input toggle via click (down+up no move) flips value
 GAME.solvedShown=true; // already solved

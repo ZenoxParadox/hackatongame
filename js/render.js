@@ -226,7 +226,9 @@ var Render = (function () {
   function drawLamp(ctx, o, on, want, wired) {
     var cx = o.x + 34, cy = o.y;
     bulb(ctx, cx, cy, on, false);
-    if (wired && want !== undefined && want !== null) {
+    // correctness ring only while testing / showing results (not mid-build)
+    var judging = GAME.run || GAME.results || (GAME.level && GAME.level.live);
+    if (judging && wired && want !== undefined && want !== null) {
       var ok = (!!on === !!want);
       ctx.save();
       ctx.strokeStyle = ok ? COL.green : COL.red; ctx.lineWidth = 3;
@@ -451,43 +453,55 @@ var Render = (function () {
     var sx = b.x + (b.w - stripW) / 2;
     var cur = 0;
     if (!live) for (var k = 0; k < n; k++) if (vars[k].value) cur |= 1 << (n - 1 - k);
-    var okCount = 0;
-    for (var q = 0; q < total; q++) if (verifyRes && verifyRes.rows[q] && verifyRes.rows[q].ok) okCount++;
-    var allOk = verifyRes && verifyRes.solved;
-    var hasCircuit = state.gates.length > 0 || state.wires.length > 0;
+    var run = GAME.run, results = GAME.results;
 
-    var title = allOk ? '★ SOLVED ★' : (live ? 'THE GOAL' : 'THE GOAL    ' + okCount + ' / ' + total);
-    label(ctx, title, b.x + b.w / 2, 18, 9, allOk ? COL.green : COL.amber);
+    // title reflects build / testing / verdict
+    var title, tcol = COL.amber;
+    if (live) { title = (verifyRes && verifyRes.solved) ? '★ LAMP LIT! ★' : 'THE GOAL'; if (verifyRes && verifyRes.solved) tcol = COL.green; }
+    else if (run) { title = 'TESTING…   ' + Math.min(run.idx, total) + ' / ' + total; tcol = COL.cyan; }
+    else if (results) {
+      var pass = results.filter(Boolean).length;
+      if (pass === total) { title = '★ SOLVED ★'; tcol = COL.green; }
+      else { title = pass + ' / ' + total + ' PASSED — fix & RUN'; tcol = COL.red; }
+    } else { title = 'THE GOAL — press ▶ RUN'; }
+    label(ctx, title, b.x + b.w / 2, 18, 9, tcol);
 
     var r = no > 1 ? 5 : 7, lampCY = 42;
     for (var i = 0; i < total; i++) {
       var cx = sx + i * cell + 15;
       var row = verifyRes && verifyRes.rows[i];
-      var ok = row && row.ok;
-      var wrong = row && !ok && hasCircuit;
       var exp = row ? row.expected : [];
-      // cyan cursor marks the case your switches are on right now
-      if (i === cur) {
+      // check status for this case comes ONLY from a RUN (or live solve)
+      var mark = null; // 'ok' | 'fail'
+      if (live) { if (verifyRes && verifyRes.solved) mark = 'ok'; }
+      else if (run) { if (i < run.idx) mark = run.results[i] ? 'ok' : 'fail'; }
+      else if (results) { mark = results[i] ? 'ok' : 'fail'; }
+
+      // cyan box: the case being TESTED (during run) or your current switches (build)
+      var marked = (run && i === run.idx) || (!run && i === cur);
+      if (marked) {
         ctx.save();
-        ctx.strokeStyle = COL.cyan; ctx.lineWidth = 2; ctx.shadowBlur = 8; ctx.shadowColor = COL.cyan;
+        ctx.strokeStyle = COL.cyan; ctx.lineWidth = 2;
+        ctx.shadowBlur = run ? 12 : 8; ctx.shadowColor = COL.cyan;
         ctx.strokeRect(cx - 15, 24, 30, 40);
         ctx.restore();
       }
       // the desired lamp state(s) for this case — a tiny lamp, lit or dark
       for (var j = 0; j < no; j++) {
         var dy = lampCY + (j - (no - 1) / 2) * (r * 2 + 3);
-        var litWanted = !!exp[j];
         ctx.save();
         ctx.lineWidth = 2;
-        if (litWanted) { ctx.fillStyle = '#ffe680'; ctx.shadowBlur = 10; ctx.shadowColor = COL.amber;
-          ctx.beginPath(); ctx.arc(cx, dy, r, 0, Math.PI * 2); ctx.fill(); }
-        else { ctx.strokeStyle = COL.greenDim;
-          ctx.beginPath(); ctx.arc(cx, dy, r, 0, Math.PI * 2); ctx.stroke(); }
+        if (exp[j]) {
+          ctx.fillStyle = (mark === 'ok') ? COL.green : '#ffe680';
+          ctx.shadowBlur = 10; ctx.shadowColor = (mark === 'ok') ? COL.green : COL.amber;
+          ctx.beginPath(); ctx.arc(cx, dy, r, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.strokeStyle = (mark === 'ok') ? COL.green : (mark === 'fail' ? COL.red : COL.greenDim);
+          ctx.beginPath(); ctx.arc(cx, dy, r, 0, Math.PI * 2); ctx.stroke();
+        }
         ctx.restore();
       }
-      // matched? ✓ / ✗ below (only once you've wired the lamp)
-      var mark = ok ? '✓' : (wrong ? '✗' : '');
-      if (mark) label(ctx, mark, cx, 58, 9, ok ? COL.green : COL.red);
+      if (mark) label(ctx, mark === 'ok' ? '✓' : '✗', cx, 58, 9, mark === 'ok' ? COL.green : COL.red);
     }
   }
 
