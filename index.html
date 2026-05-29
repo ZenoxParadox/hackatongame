@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SILICON // logic gate trainer</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="crt">
+  <div id="scanlines"></div>
+  <div id="vignette"></div>
+
+  <!-- Boot screen -->
+  <div id="boot" class="screen">
+    <pre id="boot-text"></pre>
+    <button id="boot-start" class="big-btn hidden">▶ INSERT COIN</button>
+  </div>
+
+  <!-- Title / menu -->
+  <div id="menu" class="screen hidden">
+    <h1 class="logo">SILICON</h1>
+    <p class="tagline">build a computer out of nothing</p>
+    <div class="menu-btns">
+      <button id="btn-play" class="big-btn">▶ PLAY</button>
+      <button id="btn-levels" class="big-btn">≡ LEVEL SELECT</button>
+      <button id="btn-how" class="big-btn">? HOW TO PLAY</button>
+    </div>
+    <p class="credit">a logic-gate puzzler · est. 198X</p>
+  </div>
+
+  <!-- How to play -->
+  <div id="how" class="screen hidden">
+    <h2>HOW TO PLAY</h2>
+    <div class="how-body">
+      <p><b>GOAL:</b> wire up logic gates so your circuit's OUTPUT matches the TARGET truth table for every row.</p>
+      <p><b>PLACE:</b> drag a gate from the left palette onto the board.</p>
+      <p><b>WIRE:</b> click an OUTPUT port (right side ▸) then an INPUT port (left side ◂). Inputs hold one wire; outputs fan out.</p>
+      <p><b>TEST:</b> click the input pins on the far left to flip them 0/1 and watch the signal flow.</p>
+      <p><b>DELETE:</b> right-click a gate or wire to remove it.</p>
+      <p><b>WIN:</b> match all rows. Beat <b>PAR</b> (fewest gates) for a perfect score.</p>
+      <p class="dim">A computer is just billions of these. You're about to build the first few.</p>
+    </div>
+    <button class="big-btn back-btn">◂ BACK</button>
+  </div>
+
+  <!-- Level select -->
+  <div id="levelselect" class="screen hidden">
+    <h2>LEVEL SELECT</h2>
+    <div id="level-grid"></div>
+    <button class="big-btn back-btn">◂ BACK</button>
+  </div>
+
+  <!-- Game -->
+  <div id="game" class="screen hidden">
+    <div id="hud">
+      <span id="hud-level">LVL 1</span>
+      <span id="hud-name">INVERTER</span>
+      <span id="hud-gates">GATES 0 / PAR 1</span>
+      <span id="hud-status">○ INCOMPLETE</span>
+      <span class="hud-spacer"></span>
+      <button id="btn-reset" class="mini-btn">⟲ RESET</button>
+      <button id="btn-mute" class="mini-btn">♪ ON</button>
+      <button id="btn-quit" class="mini-btn">✕ MENU</button>
+    </div>
+    <canvas id="board"></canvas>
+    <div id="level-desc"></div>
+  </div>
+
+  <!-- Win overlay -->
+  <div id="win" class="screen overlay hidden">
+    <div class="win-box">
+      <h2 id="win-title">CIRCUIT VERIFIED</h2>
+      <p id="win-stats"></p>
+      <p id="win-fact" class="fact"></p>
+      <div class="menu-btns">
+        <button id="btn-next" class="big-btn">▶ NEXT LEVEL</button>
+        <button id="btn-retry" class="big-btn">⟲ OPTIMIZE</button>
+        <button id="btn-tomenu" class="big-btn">≡ MENU</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="js/storage.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/render.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

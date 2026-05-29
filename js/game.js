@@ -1,0 +1,421 @@
+// game.js — state, input, screen flow, main loop.
+var GAME = {
+  state: { inputs: [], outputs: [], gates: [], wires: [] },
+  level: null, levelIdx: 0,
+  mode: 'idle',           // idle | dragNew | dragGate | wiring
+  dragNew: null, dragGate: null, wiring: null,
+  ptr: { x: 0, y: 0 }, downPos: { x: 0, y: 0 }, moved: false,
+  pendingToggle: null,
+  hoverGate: null, hoverPalette: -1,
+  paletteCells: [],
+  eval: null, verify: null,
+  wasSolved: false, solvedShown: false,
+  nextId: 1
+};
+
+var canvas, ctx, dpr = 1;
+
+function $(id) { return document.getElementById(id); }
+function show(id) {
+  var screens = ['boot', 'menu', 'how', 'levelselect', 'game'];
+  for (var i = 0; i < screens.length; i++) $(screens[i]).classList.add('hidden');
+  $(id).classList.remove('hidden');
+}
+
+// ---------- canvas sizing ----------
+function resize() {
+  if (!canvas) return;
+  dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  var w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = Math.floor(w * dpr);
+  canvas.height = Math.floor(h * dpr);
+  if (GAME.level) layoutPins(w, h);
+}
+
+function W() { return canvas.clientWidth; }
+function H() { return canvas.clientHeight; }
+
+// ---------- level loading ----------
+function spread(n, lo, hi) {
+  var arr = [];
+  if (n === 1) { arr.push((lo + hi) / 2); return arr; }
+  for (var i = 0; i < n; i++) arr.push(lo + (hi - lo) * i / (n - 1));
+  return arr;
+}
+
+function layoutPins(w, h) {
+  var s = GAME.state;
+  var inX = PALETTE_W + 78;
+  var outX = w - TABLE_W - 78;
+  var top = h * 0.18, bot = h * 0.82;
+  var iy = spread(s.inputs.length, top, bot);
+  for (var i = 0; i < s.inputs.length; i++) { s.inputs[i].x = inX; s.inputs[i].y = iy[i]; }
+  var oy = spread(s.outputs.length, h * 0.30, h * 0.70);
+  for (var k = 0; k < s.outputs.length; k++) { s.outputs[k].x = outX; s.outputs[k].y = oy[k]; }
+}
+
+function loadLevel(idx) {
+  if (idx < 0 || idx >= LEVELS.length) { gotoMenu(); return; }
+  var lv = LEVELS[idx];
+  GAME.levelIdx = idx;
+  GAME.level = lv;
+  GAME.state = { inputs: [], outputs: [], gates: [], wires: [] };
+  GAME.mode = 'idle'; GAME.dragNew = GAME.dragGate = GAME.wiring = null;
+  GAME.wasSolved = false; GAME.solvedShown = false; GAME.nextId = 1;
+
+  for (var i = 0; i < lv.inputs.length; i++)
+    GAME.state.inputs.push({ id: 'in' + i, name: lv.inputs[i], x: 0, y: 0, value: false });
+  for (var o = 0; o < lv.outputs.length; o++)
+    GAME.state.outputs.push({ id: 'out' + o, name: lv.outputs[o], x: 0, y: 0 });
+
+  $('hud-level').textContent = 'LVL ' + (idx + 1);
+  $('hud-name').textContent = lv.name;
+  $('level-desc').textContent = lv.desc;
+  show('game');      // reveal first so the canvas has real dimensions...
+  resize();          // ...then size the backing store + lay out pins
+  recompute();
+  Audio8.startMusic();
+}
+
+// ---------- circuit edits ----------
+function newId() { return 'g' + (GAME.nextId++); }
+
+function addGate(type, x, y) {
+  var b = boardRect(W(), H());
+  x = Math.max(b.x + 4, Math.min(b.x + b.w - GW - 4, x));
+  y = Math.max(6, Math.min(H() - GH - 6, y));
+  GAME.state.gates.push({ id: newId(), type: type, x: x, y: y });
+  Audio8.play('place');
+  recompute();
+}
+
+function removeGate(g) {
+  GAME.state.gates = GAME.state.gates.filter(function (x) { return x !== g; });
+  GAME.state.wires = GAME.state.wires.filter(function (w) {
+    return w.from.node !== g.id && w.to.node !== g.id;
+  });
+  Audio8.play('cut');
+  recompute();
+}
+
+function createWire(from, to) {
+  // input ports hold a single wire
+  GAME.state.wires = GAME.state.wires.filter(function (w) {
+    return !(w.to.node === to.node && w.to.port === to.port);
+  });
+  // no self-loop
+  if (from.node === to.node) return;
+  GAME.state.wires.push({ id: 'w' + (GAME.nextId++), from: from, to: to });
+  Audio8.play('connect');
+  recompute();
+}
+
+function removeWire(w) {
+  GAME.state.wires = GAME.state.wires.filter(function (x) { return x !== w; });
+  Audio8.play('cut');
+  recompute();
+}
+
+function currentInputs() { return GAME.state.inputs.map(function (p) { return p.value; }); }
+
+function recompute() {
+  GAME.eval = Engine.evalCircuit(GAME.state, currentInputs());
+  GAME.verify = Engine.verify(GAME.state, GAME.level);
+  // HUD
+  var g = GAME.state.gates.length;
+  $('hud-gates').textContent = 'GATES ' + g + ' / PAR ' + GAME.level.par;
+  $('hud-status').textContent = GAME.verify.solved ? '● VERIFIED' : '○ INCOMPLETE';
+  $('hud-status').style.color = GAME.verify.solved ? '#3bf08a' : '#ffb000';
+
+  if (GAME.verify.solved && !GAME.wasSolved && !GAME.solvedShown) onSolve();
+  GAME.wasSolved = GAME.verify.solved;
+}
+
+// ---------- hit testing ----------
+function dist(ax, ay, bx, by) { return Math.hypot(ax - bx, ay - by); }
+
+function hitOutputPort(x, y) {
+  var s = GAME.state, i;
+  for (i = 0; i < s.inputs.length; i++) {
+    var p = s.inputs[i];
+    if (dist(x, y, p.x, p.y) <= PORT_R + 7) return { node: p.id, port: 'out' };
+  }
+  for (i = 0; i < s.gates.length; i++) {
+    var op = gateOutPortPos(s.gates[i]);
+    if (dist(x, y, op.x, op.y) <= PORT_R + 7) return { node: s.gates[i].id, port: 'out' };
+  }
+  return null;
+}
+
+function hitInputPort(x, y) {
+  var s = GAME.state, i;
+  for (i = 0; i < s.outputs.length; i++) {
+    var o = s.outputs[i];
+    if (dist(x, y, o.x, o.y) <= PORT_R + 7) return { node: o.id, port: 0 };
+  }
+  for (i = 0; i < s.gates.length; i++) {
+    var g = s.gates[i];
+    var n = (g.type === 'NOT') ? 1 : 2;
+    for (var p = 0; p < n; p++) {
+      var ip = gateInPortPos(g, p);
+      if (dist(x, y, ip.x, ip.y) <= PORT_R + 7) return { node: g.id, port: p };
+    }
+  }
+  return null;
+}
+
+function hitGate(x, y) {
+  var s = GAME.state;
+  for (var i = s.gates.length - 1; i >= 0; i--) {
+    var g = s.gates[i];
+    if (x >= g.x && x <= g.x + GW && y >= g.y && y <= g.y + GH) return g;
+  }
+  return null;
+}
+
+function hitInputPinBody(x, y) {
+  var s = GAME.state;
+  for (var i = 0; i < s.inputs.length; i++) {
+    var p = s.inputs[i];
+    if (x >= p.x - 58 && x <= p.x - 8 && y >= p.y - 18 && y <= p.y + 18) return p;
+  }
+  return null;
+}
+
+function hitPalette(x, y) {
+  for (var i = 0; i < GAME.paletteCells.length; i++) {
+    var c = GAME.paletteCells[i];
+    if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) return c;
+  }
+  return null;
+}
+
+function hitWire(x, y) {
+  var s = GAME.state;
+  for (var i = 0; i < s.wires.length; i++) {
+    var w = s.wires[i];
+    var a = portPos(s, w.from, 'out');
+    var z = portPos(s, w.to, 'in');
+    var dx = Math.max(30, Math.min(130, Math.abs(z.x - a.x) * 0.5));
+    var c1x = a.x + dx, c1y = a.y, c2x = z.x - dx, c2y = z.y;
+    for (var t = 0; t <= 1.0001; t += 0.05) {
+      var mt = 1 - t;
+      var px = mt*mt*mt*a.x + 3*mt*mt*t*c1x + 3*mt*t*t*c2x + t*t*t*z.x;
+      var py = mt*mt*mt*a.y + 3*mt*mt*t*c1y + 3*mt*t*t*c2y + t*t*t*z.y;
+      if (dist(x, y, px, py) < 8) return w;
+    }
+  }
+  return null;
+}
+
+// ---------- pointer events ----------
+function ptrPos(e) {
+  var r = canvas.getBoundingClientRect();
+  var cx = (e.touches ? e.touches[0].clientX : e.clientX) - r.left;
+  var cy = (e.touches ? e.touches[0].clientY : e.clientY) - r.top;
+  return { x: cx, y: cy };
+}
+
+function onDown(e) {
+  Audio8.init();
+  var p = ptrPos(e); GAME.ptr = p; GAME.downPos = p; GAME.moved = false;
+  GAME.pendingToggle = null;
+
+  // palette
+  var cell = hitPalette(p.x, p.y);
+  if (cell) { GAME.mode = 'dragNew'; GAME.dragNew = { type: cell.type }; Audio8.play('blip'); return; }
+
+  // start wiring from an output port
+  var op = hitOutputPort(p.x, p.y);
+  if (op) { GAME.mode = 'wiring'; GAME.wiring = { from: op }; Audio8.play('blip'); return; }
+
+  // grab a gate to move
+  var g = hitGate(p.x, p.y);
+  if (g) { GAME.mode = 'dragGate'; GAME.dragGate = { gate: g, dx: p.x - g.x, dy: p.y - g.y }; return; }
+
+  // toggle an input pin (on release if not dragged)
+  var pin = hitInputPinBody(p.x, p.y);
+  if (pin) { GAME.pendingToggle = pin; return; }
+}
+
+function onMove(e) {
+  var p = ptrPos(e); GAME.ptr = p;
+  if (dist(p.x, p.y, GAME.downPos.x, GAME.downPos.y) > 5) GAME.moved = true;
+
+  // hovers
+  GAME.hoverGate = (GAME.mode === 'idle') ? hitGate(p.x, p.y) : null;
+  GAME.hoverPalette = -1;
+  if (GAME.mode === 'idle') {
+    for (var i = 0; i < GAME.paletteCells.length; i++) {
+      var c = GAME.paletteCells[i];
+      if (p.x >= c.x && p.x <= c.x + c.w && p.y >= c.y && p.y <= c.y + c.h) GAME.hoverPalette = i;
+    }
+  }
+
+  if (GAME.mode === 'dragGate') {
+    var g = GAME.dragGate.gate;
+    var b = boardRect(W(), H());
+    g.x = Math.max(b.x + 4, Math.min(b.x + b.w - GW - 4, p.x - GAME.dragGate.dx));
+    g.y = Math.max(6, Math.min(H() - GH - 6, p.y - GAME.dragGate.dy));
+  }
+}
+
+function onUp(e) {
+  var p = GAME.ptr;
+  if (GAME.mode === 'dragNew') {
+    var b = boardRect(W(), H());
+    if (p.x >= b.x && p.x <= b.x + b.w) addGate(GAME.dragNew.type, p.x - GW / 2, p.y - GH / 2);
+  } else if (GAME.mode === 'wiring') {
+    var ip = hitInputPort(p.x, p.y);
+    if (ip) createWire(GAME.wiring.from, ip);
+  } else if (GAME.pendingToggle && !GAME.moved) {
+    GAME.pendingToggle.value = !GAME.pendingToggle.value;
+    Audio8.play('toggle');
+    recompute();
+  }
+  GAME.mode = 'idle'; GAME.dragNew = GAME.dragGate = GAME.wiring = null; GAME.pendingToggle = null;
+}
+
+function onContext(e) {
+  e.preventDefault();
+  var p = ptrPos(e);
+  var g = hitGate(p.x, p.y);
+  if (g) { removeGate(g); return; }
+  var w = hitWire(p.x, p.y);
+  if (w) { removeWire(w); }
+}
+
+// ---------- win ----------
+function onSolve() {
+  GAME.solvedShown = true;
+  Audio8.play('win');
+  var gates = GAME.state.gates.length;
+  Store.recordSolve(GAME.level.id, gates);
+  var perfect = gates <= GAME.level.par;
+  $('win-title').textContent = perfect ? '★ PERFECT CIRCUIT ★' : 'CIRCUIT VERIFIED';
+  $('win-stats').textContent = 'GATES USED: ' + gates + '   PAR: ' + GAME.level.par +
+    (perfect ? '   (optimal!)' : '   (try to beat par!)');
+  $('win-fact').textContent = GAME.level.fact;
+  $('btn-next').style.display = (GAME.levelIdx < LEVELS.length - 1) ? '' : 'none';
+  $('win').classList.remove('hidden');
+}
+
+// ---------- screens / menu ----------
+function gotoMenu() { $('win').classList.add('hidden'); show('menu'); Audio8.startMusic(); }
+
+function buildLevelSelect() {
+  var grid = $('level-grid'); grid.innerHTML = '';
+  for (var i = 0; i < LEVELS.length; i++) {
+    (function (i) {
+      var lv = LEVELS[i];
+      var solved = Store.isSolved(lv.id);
+      var unlocked = (i === 0) || Store.isSolved(LEVELS[i - 1].id);
+      var cell = document.createElement('div');
+      cell.className = 'lvl-cell' + (solved ? ' solved' : '') + (unlocked ? '' : ' locked');
+      var best = Store.getBest(lv.id);
+      var star = solved ? (best <= lv.par ? '★ ' + best : '✓ ' + best) : (unlocked ? '· · ·' : '🔒');
+      cell.innerHTML = '<span class="num">' + (i + 1) + '</span>' +
+        '<span>' + lv.name + '</span><span class="star">' + star + '</span>';
+      if (unlocked) cell.onclick = function () { Audio8.init(); $('win').classList.add('hidden'); loadLevel(i); };
+      grid.appendChild(cell);
+    })(i);
+  }
+}
+
+function firstUnsolved() {
+  for (var i = 0; i < LEVELS.length; i++) if (!Store.isSolved(LEVELS[i].id)) return i;
+  return 0;
+}
+
+// ---------- boot sequence ----------
+function bootSequence() {
+  var lines = [
+    'SILICON SYSTEMS (C) 198X',
+    '',
+    'POWER-ON SELF TEST ......... OK',
+    'LOGIC CORE ................. OK',
+    'PHOSPHOR DISPLAY ........... OK',
+    'TRANSISTOR COUNT ....... 4,004',
+    '',
+    'LOADING LOGIC-GATE TRAINER...',
+    'READY.'
+  ];
+  var full = lines.join('\n');
+  var el = $('boot-text');
+  var i = 0;
+  function step() {
+    el.textContent = full.slice(0, i);
+    i++;
+    if (i <= full.length) setTimeout(step, 22);
+    else $('boot-start').classList.remove('hidden');
+  }
+  step();
+}
+
+// ---------- main loop ----------
+function loop(now) {
+  if (!$('game').classList.contains('hidden')) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    Render.draw(ctx, W(), H(), now);
+    // cursor hint
+    canvas.style.cursor = (GAME.mode === 'wiring') ? 'cell'
+      : (GAME.hoverGate || GAME.hoverPalette >= 0) ? 'pointer' : 'crosshair';
+  }
+  requestAnimationFrame(loop);
+}
+
+// ---------- wiring up the DOM ----------
+window.addEventListener('load', function () {
+  canvas = $('board'); ctx = canvas.getContext('2d');
+
+  bootSequence();
+
+  $('boot-start').onclick = function () { Audio8.init(); Audio8.startMusic(); show('menu'); };
+  $('btn-play').onclick = function () { Audio8.init(); loadLevel(firstUnsolved()); };
+  $('btn-levels').onclick = function () { Audio8.init(); buildLevelSelect(); show('levelselect'); };
+  $('btn-how').onclick = function () { show('how'); };
+  var backs = document.querySelectorAll('.back-btn');
+  for (var i = 0; i < backs.length; i++) backs[i].onclick = function () { show('menu'); };
+
+  $('btn-quit').onclick = function () { gotoMenu(); };
+  $('btn-reset').onclick = function () {
+    GAME.state.gates = []; GAME.state.wires = [];
+    GAME.state.inputs.forEach(function (p) { p.value = false; });
+    GAME.solvedShown = false; GAME.wasSolved = false;
+    Audio8.play('cut'); recompute();
+  };
+  $('btn-mute').onclick = function () {
+    var m = Audio8.toggleMute();
+    $('btn-mute').textContent = m ? '♪ OFF' : '♪ ON';
+  };
+  $('btn-mute').textContent = Audio8.isMuted() ? '♪ OFF' : '♪ ON';
+
+  $('btn-next').onclick = function () { $('win').classList.add('hidden'); loadLevel(GAME.levelIdx + 1); };
+  $('btn-retry').onclick = function () {
+    $('win').classList.add('hidden');
+    GAME.state.gates = []; GAME.state.wires = [];
+    GAME.state.inputs.forEach(function (p) { p.value = false; });
+    GAME.solvedShown = false; GAME.wasSolved = false; recompute();
+  };
+  $('btn-tomenu').onclick = function () { gotoMenu(); };
+
+  // canvas pointer events
+  canvas.addEventListener('mousedown', onDown);
+  canvas.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+  canvas.addEventListener('contextmenu', onContext);
+  canvas.addEventListener('touchstart', function (e) { e.preventDefault(); onDown(e); }, { passive: false });
+  canvas.addEventListener('touchmove', function (e) { e.preventDefault(); onMove(e); }, { passive: false });
+  canvas.addEventListener('touchend', function (e) { e.preventDefault(); onUp(e); }, { passive: false });
+
+  window.addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(loop);
+
+  // deep-link: ?lvl=N jumps straight into a level (handy for the demo)
+  var m = /[?&]lvl=(\d+)/.exec(location.search);
+  if (m) {
+    var n = parseInt(m[1], 10);
+    if (n >= 0 && n < LEVELS.length) loadLevel(n);
+  }
+});

@@ -1,0 +1,310 @@
+// render.js — canvas drawing + shared geometry. Reads the global GAME object.
+var PALETTE_W = 152;
+var TABLE_W = 246;
+var GW = 88, GH = 58, PORT_R = 7;
+
+var COL = {
+  green: '#3bf08a', greenDim: '#1f6b3a', cyan: '#36e0ff',
+  magenta: '#ff2e88', amber: '#ffb000', bg: '#060a06',
+  panel: '#0c140c', grid: '#0f2210', red: '#ff4d4d'
+};
+
+// ---- geometry (shared with game.js) ----
+function boardRect(W, H) { return { x: PALETTE_W, y: 0, w: W - PALETTE_W - TABLE_W, h: H }; }
+function gateInPortPos(g, i) {
+  var n = (g.type === 'NOT') ? 1 : 2;
+  var y = (n === 1) ? g.y + GH / 2 : g.y + GH * (i === 0 ? 0.3 : 0.7);
+  return { x: g.x, y: y };
+}
+function gateOutPortPos(g) { return { x: g.x + GW, y: g.y + GH / 2 }; }
+function inPinPort(p) { return { x: p.x, y: p.y }; }   // input pin's output port
+function outPinPort(p) { return { x: p.x, y: p.y }; }  // output pin's input port
+
+// returns screen pos of a port given a wire endpoint ref {node, port}
+function portPos(state, ref, role) {
+  for (var i = 0; i < state.inputs.length; i++) if (state.inputs[i].id === ref.node) return inPinPort(state.inputs[i]);
+  for (var k = 0; k < state.outputs.length; k++) if (state.outputs[k].id === ref.node) return outPinPort(state.outputs[k]);
+  for (var j = 0; j < state.gates.length; j++) if (state.gates[j].id === ref.node) {
+    return role === 'out' ? gateOutPortPos(state.gates[j]) : gateInPortPos(state.gates[j], ref.port);
+  }
+  return { x: 0, y: 0 };
+}
+
+var Render = (function () {
+
+  function font(px) { return px + "px 'PressStart', monospace"; }
+
+  function bezier(ctx, x1, y1, x2, y2) {
+    var dx = Math.max(30, Math.min(130, Math.abs(x2 - x1) * 0.5));
+    ctx.moveTo(x1, y1);
+    ctx.bezierCurveTo(x1 + dx, y1, x2 - dx, y2, x2, y2);
+  }
+  function bezierPoint(x1, y1, x2, y2, t) {
+    var dx = Math.max(30, Math.min(130, Math.abs(x2 - x1) * 0.5));
+    var c1x = x1 + dx, c1y = y1, c2x = x2 - dx, c2y = y2;
+    var mt = 1 - t;
+    var x = mt*mt*mt*x1 + 3*mt*mt*t*c1x + 3*mt*t*t*c2x + t*t*t*x2;
+    var y = mt*mt*mt*y1 + 3*mt*mt*t*c1y + 3*mt*t*t*c2y + t*t*t*y2;
+    return { x: x, y: y };
+  }
+
+  function drawGrid(ctx, b) {
+    ctx.save();
+    ctx.strokeStyle = COL.grid; ctx.lineWidth = 1;
+    for (var x = b.x; x < b.x + b.w; x += 28) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, b.h); ctx.stroke();
+    }
+    for (var y = 0; y < b.h; y += 28) {
+      ctx.beginPath(); ctx.moveTo(b.x, y); ctx.lineTo(b.x + b.w, y); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function port(ctx, x, y, on, color) {
+    ctx.save();
+    ctx.shadowBlur = on ? 14 : 4;
+    ctx.shadowColor = color;
+    ctx.fillStyle = on ? color : COL.panel;
+    ctx.strokeStyle = color; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, PORT_R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  function label(ctx, txt, x, y, size, color, align) {
+    ctx.save();
+    ctx.font = font(size || 10);
+    ctx.fillStyle = color || COL.green;
+    ctx.textAlign = align || 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowBlur = 6; ctx.shadowColor = color || COL.green;
+    ctx.fillText(txt, x, y);
+    ctx.restore();
+  }
+
+  function wire(ctx, x1, y1, x2, y2, on, now, color) {
+    ctx.save();
+    // base line
+    ctx.beginPath(); bezier(ctx, x1, y1, x2, y2);
+    ctx.lineWidth = on ? 3 : 2;
+    ctx.strokeStyle = on ? color : COL.greenDim;
+    ctx.shadowBlur = on ? 12 : 0; ctx.shadowColor = color;
+    ctx.stroke();
+    // electron flow dots when carrying a 1
+    if (on) {
+      var phase = (now / 600) % 1;
+      for (var d = 0; d < 3; d++) {
+        var t = (phase + d / 3) % 1;
+        var p = bezierPoint(x1, y1, x2, y2, t);
+        ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff'; ctx.shadowBlur = 10; ctx.shadowColor = color;
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function gateBox(ctx, g, evalRes, hot) {
+    var on = evalRes && evalRes.values[g.id];
+    var col = on ? COL.cyan : COL.green;
+    ctx.save();
+    ctx.shadowBlur = hot ? 18 : (on ? 12 : 6);
+    ctx.shadowColor = col;
+    ctx.fillStyle = COL.panel;
+    ctx.strokeStyle = col; ctx.lineWidth = 3;
+    ctx.fillRect(g.x, g.y, GW, GH);
+    ctx.strokeRect(g.x, g.y, GW, GH);
+    ctx.restore();
+    label(ctx, g.type, g.x + GW / 2, g.y + GH / 2, g.type.length > 3 ? 11 : 13, on ? COL.cyan : COL.green);
+
+    var n = (g.type === 'NOT') ? 1 : 2;
+    for (var i = 0; i < n; i++) {
+      var ip = gateInPortPos(g, i);
+      var w = Engine.feedingWire(GAME.state, g.id, i);
+      port(ctx, ip.x, ip.y, w && evalRes && evalRes.values[w.from.node], COL.green);
+    }
+    var op = gateOutPortPos(g);
+    port(ctx, op.x, op.y, on, COL.cyan);
+  }
+
+  function drawPalette(ctx, H, level) {
+    ctx.save();
+    ctx.fillStyle = COL.panel; ctx.fillRect(0, 0, PALETTE_W, H);
+    ctx.strokeStyle = COL.greenDim; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(PALETTE_W, 0); ctx.lineTo(PALETTE_W, H); ctx.stroke();
+    ctx.restore();
+    label(ctx, 'PALETTE', PALETTE_W / 2, 26, 11, COL.cyan);
+    label(ctx, 'drag onto', PALETTE_W / 2, 44, 7, COL.greenDim);
+    label(ctx, 'the board', PALETTE_W / 2, 56, 7, COL.greenDim);
+
+    GAME.paletteCells = [];
+    var y = 78;
+    for (var i = 0; i < level.gates.length; i++) {
+      var type = level.gates[i];
+      var cell = { type: type, x: 14, y: y, w: PALETTE_W - 28, h: 50 };
+      GAME.paletteCells.push(cell);
+      var hover = GAME.hoverPalette === i;
+      ctx.save();
+      ctx.shadowBlur = hover ? 14 : 5; ctx.shadowColor = COL.green;
+      ctx.fillStyle = COL.bg; ctx.strokeStyle = hover ? COL.cyan : COL.green;
+      ctx.lineWidth = 2;
+      ctx.fillRect(cell.x, cell.y, cell.w, cell.h);
+      ctx.strokeRect(cell.x, cell.y, cell.w, cell.h);
+      ctx.restore();
+      label(ctx, type, cell.x + cell.w / 2, cell.y + cell.h / 2, type.length > 3 ? 11 : 14, COL.green);
+      y += 62;
+    }
+  }
+
+  function drawPins(ctx, state, evalRes) {
+    var i;
+    for (i = 0; i < state.inputs.length; i++) {
+      var p = state.inputs[i];
+      var on = evalRes && evalRes.values[p.id];
+      // body box to the left of port
+      var bx = p.x - 58, by = p.y - 18;
+      ctx.save();
+      ctx.shadowBlur = on ? 16 : 6; ctx.shadowColor = on ? COL.amber : COL.greenDim;
+      ctx.fillStyle = on ? COL.amber : COL.panel;
+      ctx.strokeStyle = COL.amber; ctx.lineWidth = 3;
+      ctx.fillRect(bx, by, 50, 36); ctx.strokeRect(bx, by, 50, 36);
+      ctx.restore();
+      label(ctx, p.name, bx + 14, p.y, 11, on ? '#000' : COL.amber);
+      label(ctx, on ? '1' : '0', bx + 38, p.y, 13, on ? '#000' : COL.green);
+      port(ctx, p.x, p.y, on, COL.amber);
+    }
+    for (i = 0; i < state.outputs.length; i++) {
+      var o = state.outputs[i];
+      var von = evalRes && evalRes.values[o.id];
+      var ox = o.x + 8, oy = o.y - 18;
+      ctx.save();
+      ctx.shadowBlur = von ? 16 : 6; ctx.shadowColor = von ? COL.cyan : COL.greenDim;
+      ctx.fillStyle = COL.panel; ctx.strokeStyle = COL.cyan; ctx.lineWidth = 3;
+      ctx.fillRect(ox, oy, 64, 36); ctx.strokeRect(ox, oy, 64, 36);
+      ctx.restore();
+      label(ctx, o.name, ox + 22, o.y, 9, COL.cyan);
+      label(ctx, von ? '1' : '0', ox + 52, o.y, 13, von ? COL.cyan : COL.green);
+      port(ctx, o.x, o.y, von, COL.cyan);
+    }
+  }
+
+  function drawTable(ctx, W, H, level, verifyRes, state) {
+    var x0 = W - TABLE_W;
+    ctx.save();
+    ctx.fillStyle = COL.panel; ctx.fillRect(x0, 0, TABLE_W, H);
+    ctx.strokeStyle = COL.greenDim; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x0, H); ctx.stroke();
+    ctx.restore();
+
+    label(ctx, 'TARGET', x0 + TABLE_W / 2, 26, 12, COL.cyan);
+    label(ctx, 'TRUTH TABLE', x0 + TABLE_W / 2, 44, 8, COL.greenDim);
+
+    var table = Engine.targetTable(level);
+    var ins = level.inputs, outs = level.outputs;
+    var cols = ins.length + outs.length;
+    var pad = 16;
+    var colW = (TABLE_W - pad * 2) / cols;
+    var headY = 70;
+    var rowH = Math.min(34, (H - headY - 60) / table.length);
+    rowH = Math.max(20, rowH);
+
+    // current live combo (to highlight matching row)
+    var liveKey = state.inputs.map(function (p) { return p.value ? 1 : 0; }).join('');
+
+    var c, x;
+    // headers
+    for (c = 0; c < ins.length; c++) {
+      x = x0 + pad + colW * c + colW / 2;
+      label(ctx, ins[c], x, headY, 10, COL.amber);
+    }
+    for (c = 0; c < outs.length; c++) {
+      x = x0 + pad + colW * (ins.length + c) + colW / 2;
+      label(ctx, outs[c], x, headY, 9, COL.cyan);
+    }
+    ctx.save();
+    ctx.strokeStyle = COL.greenDim; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x0 + pad, headY + 12); ctx.lineTo(x0 + TABLE_W - pad, headY + 12); ctx.stroke();
+    // divider between inputs and outputs
+    var divX = x0 + pad + colW * ins.length;
+    ctx.beginPath(); ctx.moveTo(divX, headY - 8); ctx.lineTo(divX, headY + 12 + rowH * table.length); ctx.stroke();
+    ctx.restore();
+
+    for (var r = 0; r < table.length; r++) {
+      var ry = headY + 26 + r * rowH;
+      var key = table[r].in.map(function (b) { return b ? 1 : 0; }).join('');
+      var isLive = key === liveKey;
+      if (isLive) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(54,224,255,0.12)';
+        ctx.fillRect(x0 + pad - 4, ry - rowH / 2, TABLE_W - pad * 2 + 8, rowH);
+        ctx.restore();
+      }
+      for (c = 0; c < ins.length; c++) {
+        x = x0 + pad + colW * c + colW / 2;
+        label(ctx, table[r].in[c] ? '1' : '0', x, ry, 11, isLive ? COL.cyan : COL.green);
+      }
+      var rowOk = verifyRes && verifyRes.rows[r] && verifyRes.rows[r].ok;
+      for (c = 0; c < outs.length; c++) {
+        x = x0 + pad + colW * (ins.length + c) + colW / 2;
+        var want = table[r].out[c];
+        label(ctx, want ? '1' : '0', x, ry, 11, COL.amber);
+      }
+      // status mark at far right
+      var mark = rowOk ? '✓' : '·';
+      label(ctx, mark, x0 + TABLE_W - 10, ry, 11, rowOk ? COL.green : COL.greenDim);
+    }
+
+    // footer hint
+    var solved = verifyRes && verifyRes.solved;
+    label(ctx, solved ? 'ALL ROWS MATCH!' : 'match every row', x0 + TABLE_W / 2, H - 30,
+          9, solved ? COL.green : COL.greenDim);
+  }
+
+  function draw(ctx, W, H, now) {
+    var state = GAME.state, level = GAME.level;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
+
+    var b = boardRect(W, H);
+    drawGrid(ctx, b);
+
+    var ev = GAME.eval;
+
+    // wires
+    for (var i = 0; i < state.wires.length; i++) {
+      var w = state.wires[i];
+      var a = portPos(state, w.from, 'out');
+      var z = portPos(state, w.to, 'in');
+      wire(ctx, a.x, a.y, z.x, z.y, ev && ev.wireOn[w.id], now,
+           ev && ev.wireOn[w.id] ? COL.cyan : COL.greenDim);
+    }
+
+    // wiring-in-progress preview
+    if (GAME.mode === 'wiring') {
+      var src = portPos(state, GAME.wiring.from, 'out');
+      ctx.save();
+      ctx.beginPath(); bezier(ctx, src.x, src.y, GAME.ptr.x, GAME.ptr.y);
+      ctx.strokeStyle = COL.magenta; ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]); ctx.shadowBlur = 10; ctx.shadowColor = COL.magenta;
+      ctx.stroke(); ctx.restore();
+    }
+
+    drawPins(ctx, state, ev);
+    for (var g = 0; g < state.gates.length; g++) {
+      gateBox(ctx, state.gates[g], ev, GAME.hoverGate === state.gates[g]);
+    }
+
+    drawPalette(ctx, H, level);
+    drawTable(ctx, W, H, level, GAME.verify, state);
+
+    // ghost gate being dragged from palette
+    if (GAME.mode === 'dragNew') {
+      var dn = GAME.dragNew;
+      ctx.save(); ctx.globalAlpha = 0.7;
+      var gg = { type: dn.type, x: GAME.ptr.x - GW / 2, y: GAME.ptr.y - GH / 2 };
+      gateBox(ctx, gg, null, true);
+      ctx.restore();
+    }
+  }
+
+  return { draw: draw };
+})();
