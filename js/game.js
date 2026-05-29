@@ -12,6 +12,7 @@ var GAME = {
   run: null, results: null,
   runBtnRect: null, resetBtnRect: null,
   timing: false, elapsed: 0, budgetMs: 90000, lastFrame: 0,
+  cine: null,
   wasSolved: false, solvedShown: false,
   nextId: 1
 };
@@ -33,10 +34,11 @@ function doReset() {
 var canvas, ctx, dpr = 1;
 var bgCanvas, bgCtx;
 var howCanvas, howCtx;
+var cineCanvas, cineCtx;
 
 function $(id) { return document.getElementById(id); }
 function show(id) {
-  var screens = ['boot', 'menu', 'how', 'levelselect', 'options', 'game'];
+  var screens = ['boot', 'cinematic', 'menu', 'how', 'levelselect', 'options', 'game'];
   for (var i = 0; i < screens.length; i++) $(screens[i]).classList.add('hidden');
   $(id).classList.remove('hidden');
 }
@@ -66,6 +68,10 @@ function resize() {
   if (howCanvas) {
     howCanvas.width = Math.floor(howCanvas.clientWidth * dpr);
     howCanvas.height = Math.floor(howCanvas.clientHeight * dpr);
+  }
+  if (cineCanvas) {
+    cineCanvas.width = Math.floor(cineCanvas.clientWidth * dpr);
+    cineCanvas.height = Math.floor(cineCanvas.clientHeight * dpr);
   }
 }
 
@@ -133,6 +139,146 @@ function drawTitle(now) {
 
 function W() { return canvas.clientWidth; }
 function H() { return canvas.clientHeight; }
+
+// ---------- over-the-top cinematic intro (it's a logic puzzle) ----------
+var CINE_END = 21000;
+function startCinematic() {
+  show('cinematic');
+  resize();
+  GAME.cine = { start: null, prevE: -1 };
+  FX.clear();
+}
+function endCinematic() {
+  if (!GAME.cine) return;
+  GAME.cine = null;
+  FX.clear();
+  gotoMenu();
+}
+function cineText(c, txt, cx, cy, size, alpha, color) {
+  if (alpha <= 0.01) return;
+  c.save(); c.globalAlpha = Math.min(1, alpha);
+  c.font = size + "px 'PressStart', monospace";
+  c.fillStyle = color || '#3bf08a'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.shadowBlur = 14; c.shadowColor = color || '#3bf08a';
+  c.fillText(txt, cx, cy); c.restore();
+}
+// fade-in/out alpha across window [a,b]
+function cineWin(e, a, b) {
+  if (e < a || e > b) return 0;
+  var f = 600;
+  if (e < a + f) return (e - a) / f;
+  if (e > b - f) return (b - e) / f;
+  return 1;
+}
+function cineStars(c, W, H, now) {
+  c.save();
+  for (var i = 0; i < 90; i++) {
+    var x = (i * 71) % W, y = (i * 127) % H;
+    var tw = 0.4 + 0.6 * Math.abs(Math.sin(now / 600 + i));
+    c.globalAlpha = tw * 0.55; c.fillStyle = '#9fecff';
+    c.fillRect(x, y, 2, 2);
+  }
+  c.restore();
+}
+function cineDragon(c, hx, baseY, t) {
+  c.save();
+  var col = '#ff2e88';
+  for (var s = 13; s >= 0; s--) {
+    var sx = hx - s * 24;
+    var sy = baseY + Math.sin(t / 280 + s * 0.5) * 34;
+    var r = Math.max(4, 15 - s * 0.7);
+    c.beginPath(); c.arc(sx, sy, r, 0, 6.29);
+    c.fillStyle = s === 0 ? '#ffd1e6' : col; c.shadowBlur = 14; c.shadowColor = col; c.fill();
+  }
+  var hy = baseY + Math.sin(t / 280) * 34;
+  var flap = Math.sin(t / 130) * 26;
+  c.fillStyle = col; c.shadowColor = col; c.shadowBlur = 12;
+  c.beginPath(); c.moveTo(hx - 28, hy); c.lineTo(hx - 64, hy - 34 - flap); c.lineTo(hx - 74, hy + 8); c.closePath(); c.fill();
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(hx + 7, hy - 5, 2.5, 0, 6.29); c.fill();
+  // fire breath
+  for (var f = 0; f < 12; f++) {
+    var fx = hx + 18 + f * 9 + Math.random() * 6;
+    var fy = hy + (Math.random() * 12 - 6);
+    c.globalAlpha = 1 - f / 12; c.fillStyle = f < 6 ? '#ffea00' : '#ff7b00';
+    c.shadowColor = '#ffae00'; c.shadowBlur = 14;
+    c.beginPath(); c.arc(fx, fy, Math.max(1, 7 - f * 0.45), 0, 6.29); c.fill();
+  }
+  c.restore();
+}
+function cineEvents(e, prev, W, H) {
+  function crossed(m) { return prev < m && e >= m; }
+  if (crossed(4200)) { Audio8.play('boom'); FX.shake(8); }
+  var barrage = [7100, 7800, 8500, 9200, 9900, 10600, 11300];
+  for (var i = 0; i < barrage.length; i++) if (crossed(barrage[i])) {
+    Audio8.play('boom');
+    FX.burst(W * (0.2 + Math.random() * 0.6), H * (0.25 + Math.random() * 0.5), '#ff7b00', 26, 280);
+    FX.shake(13); FX.flash(0.22);
+  }
+  if (crossed(14600)) { Audio8.play('boom'); FX.flash(0.95); FX.shake(8); } // the CUT
+  if (crossed(18200)) { Audio8.play('win'); FX.shake(7); }                  // logo slam
+}
+function drawCinematic(now) {
+  if (!cineCtx || !GAME.cine) return;
+  if (GAME.cine.start == null) GAME.cine.start = now;
+  var e = now - GAME.cine.start;
+  var W = cineCanvas.clientWidth, H = cineCanvas.clientHeight, cx = W / 2;
+  var c = cineCtx;
+  c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+
+  cineEvents(e, GAME.cine.prevE, W, H);
+  GAME.cine.prevE = e;
+
+  if (e < 14600) cineStars(c, W, H, now);
+
+  // ACT I — overwrought fantasy narration
+  cineText(c, 'LONG AGO, IN THE SILICON REALM…', cx, H * 0.42, 15, cineWin(e, 400, 4000), '#36e0ff');
+  cineText(c, 'DARKNESS DEVOURED THE ANCIENT CIRCUITS.', cx, H * 0.5, 13, cineWin(e, 4200, 7000), '#ff2e88');
+
+  // ACT II — dragon + explosions
+  if (e > 3200 && e < 12200) {
+    var p = (e - 3200) / 9000;            // 0..1 across the screen
+    cineDragon(c, -90 + p * (W + 180), H * 0.4, now);
+  }
+  cineText(c, 'A WAR FOR THE FATE OF ALL COMPUTATION!', cx, H * 0.8, 13, cineWin(e, 7200, 11500), '#ffb000');
+  cineText(c, 'ONLY ONE HERO CAN RESTORE THE CURRENT.', cx, H * 0.5, 14, cineWin(e, 11800, 14400), '#3bf08a');
+
+  // ACT III — the deadpan cut
+  if (e >= 14700) {
+    // a humble switch, a humble lamp, a wire drawing itself between them
+    var sy = H * 0.52, lx = cx - 150, rx = cx + 150;
+    var wired = Math.min(1, Math.max(0, (e - 15600) / 1400));
+    var lit = wired >= 1;
+    c.save();
+    // switch
+    c.shadowBlur = 10; c.shadowColor = '#ffb000'; c.fillStyle = '#0c140c';
+    c.strokeStyle = '#ffb000'; c.lineWidth = 3;
+    c.fillRect(lx - 30, sy - 16, 60, 32); c.strokeRect(lx - 30, sy - 16, 60, 32);
+    c.fillStyle = '#ffb000'; c.beginPath(); c.arc(lx + (lit ? 12 : -12), sy, 11, 0, 6.29); c.fill();
+    // wire
+    if (wired > 0) {
+      c.strokeStyle = lit ? '#36e0ff' : '#1f6b3a'; c.lineWidth = 3; c.shadowBlur = lit ? 12 : 0; c.shadowColor = '#36e0ff';
+      c.beginPath(); c.moveTo(lx + 30, sy); c.lineTo(lx + 30 + (rx - 34 - (lx + 30)) * wired, sy); c.stroke();
+    }
+    // lamp
+    c.shadowBlur = lit ? 26 : 6; c.shadowColor = lit ? '#ffe07a' : '#1f6b3a';
+    c.fillStyle = lit ? '#ffe680' : '#0c140c'; c.strokeStyle = lit ? '#ffb000' : '#36e0ff'; c.lineWidth = 3;
+    c.beginPath(); c.arc(rx, sy, 16, 0, 6.29); c.fill(); c.stroke();
+    c.restore();
+    cineText(c, 'YOUR EPIC WEAPON:', cx, H * 0.3, 16, cineWin(e, 14900, 18200), '#ffb000');
+    cineText(c, '…a wire.', cx, H * 0.72, 13, cineWin(e, 16200, 18200), '#1f6b3a');
+  }
+
+  // ACT IV — logo slam
+  if (e >= 18000) {
+    var st = (e - 18000) / 400;
+    var scale = st < 1 ? 1 + (1 - st) * 1.4 : 1;   // overshoot → settle
+    cineText(c, 'SILICON', cx, H * 0.44, 56 * scale, cineWin(e, 18000, CINE_END + 600), '#36e0ff');
+    cineText(c, '(it’s a logic puzzle)', cx, H * 0.6, 12, cineWin(e, 18700, CINE_END + 600), '#ffb000');
+    cineText(c, 'click to begin', cx, H * 0.85, 10, 0.5 + 0.5 * Math.abs(Math.sin(now / 400)), '#1f6b3a');
+  }
+
+  if (e >= CINE_END) endCinematic();
+}
 
 // ---------- level loading ----------
 function spread(n, lo, hi) {
@@ -673,6 +819,16 @@ function loop(now) {
     howCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     Render.drawHowTo(howCtx, howCanvas.clientWidth, howCanvas.clientHeight, now);
   }
+  // cinematic intro (with explosion particles + shake)
+  if (cineCtx && GAME.cine && !$('cinematic').classList.contains('hidden')) {
+    FX.step(now);
+    var co = FX.offset();
+    cineCtx.setTransform(dpr, 0, 0, dpr, co.x * dpr, co.y * dpr);
+    drawCinematic(now);
+    FX.draw(cineCtx);
+    cineCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    FX.drawFlash(cineCtx, cineCanvas.clientWidth, cineCanvas.clientHeight);
+  }
   if (!$('game').classList.contains('hidden')) {
     // delta-based countdown; pauses during a RUN animation
     var dt = GAME.lastFrame ? Math.min(100, now - GAME.lastFrame) : 0;
@@ -703,10 +859,14 @@ window.addEventListener('load', function () {
   canvas = $('board'); ctx = canvas.getContext('2d');
   bgCanvas = $('bg'); bgCtx = bgCanvas.getContext('2d');
   howCanvas = $('how-canvas'); howCtx = howCanvas.getContext('2d');
+  cineCanvas = $('cine-canvas'); cineCtx = cineCanvas.getContext('2d');
 
   bootSequence();
 
-  $('boot-start').onclick = function () { Audio8.init(); Audio8.startMusic('menu'); show('menu'); };
+  $('boot-start').onclick = function () { Audio8.init(); startCinematic(); };
+  $('cine-skip').onclick = function () { endCinematic(); };
+  $('cine-canvas').onclick = function () { endCinematic(); };
+  window.addEventListener('keydown', function () { if (GAME.cine) endCinematic(); });
   $('btn-play').onclick = function () { Audio8.init(); loadLevel(firstUnsolved()); };
   $('btn-levels').onclick = function () { Audio8.init(); buildLevelSelect(); show('levelselect'); };
   $('btn-how').onclick = function () { show('how'); resize(); };
@@ -743,6 +903,8 @@ window.addEventListener('load', function () {
   if (m) {
     var n = parseInt(m[1], 10);
     if (n >= 0 && n < LEVELS.length) loadLevel(n);
+  } else if (/[?&]cine/.test(location.search)) {
+    startCinematic();
   } else if (/[?&]how/.test(location.search)) {
     show('how'); resize();
   } else if (/[?&]menu/.test(location.search)) {

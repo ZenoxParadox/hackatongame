@@ -76,6 +76,12 @@ var Audio8 = (function () {
     cut:     function () { tone(200, 0.08, 'sawtooth', sfxGain, 0.25, 80); noise(0.08, 0.12); },
     error:   function () { tone(140, 0.22, 'sawtooth', sfxGain, 0.3, 70); },
     hover:   function () { tone(900, 0.03, 'square', sfxGain, 0.12); },
+    // cinematic explosion
+    boom: function () {
+      tone(120, 0.45, 'sine', sfxGain, 0.55, 38);
+      tone(70, 0.5, 'sawtooth', sfxGain, 0.4, 30);
+      noise(0.45, 0.5);
+    },
     // verdict when a RUN finishes with failures — a descending "wah-wah", distinct
     // from the short per-case buzz
     fail: function () {
