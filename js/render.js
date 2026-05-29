@@ -248,15 +248,84 @@ var Render = (function () {
         var want = table[r].out[c];
         label(ctx, want ? '1' : '0', x, ry, 11, COL.amber);
       }
-      // status mark at far right
-      var mark = rowOk ? '✓' : '·';
-      label(ctx, mark, x0 + TABLE_W - 10, ry, 11, rowOk ? COL.green : COL.greenDim);
+      // status mark at far right: ✓ ok, ✗ wrong (only once you have circuitry), · empty
+      var hasCircuit = state.gates.length > 0 || state.wires.length > 0;
+      var mark, mcol;
+      if (rowOk) { mark = '✓'; mcol = COL.green; }
+      else if (hasCircuit) { mark = '✗'; mcol = COL.red; }
+      else { mark = '·'; mcol = COL.greenDim; }
+      label(ctx, mark, x0 + TABLE_W - 10, ry, 11, mcol);
     }
 
-    // footer hint
+    // footer: live "cases solved" counter
     var solved = verifyRes && verifyRes.solved;
-    label(ctx, solved ? 'ALL ROWS MATCH!' : 'match every row', x0 + TABLE_W / 2, H - 30,
-          9, solved ? COL.green : COL.greenDim);
+    var okCount = 0;
+    if (verifyRes) for (var rr = 0; rr < verifyRes.rows.length; rr++) if (verifyRes.rows[rr].ok) okCount++;
+    var total = table.length;
+    label(ctx, solved ? 'ALL CASES MATCH!' : ('CASES  ' + okCount + ' / ' + total),
+          x0 + TABLE_W / 2, H - 30, 10, solved ? COL.green : COL.amber);
+  }
+
+  // expanding pulse rings to point at what to click next
+  function pulseRing(ctx, x, y, color, now, baseR) {
+    for (var k = 0; k < 2; k++) {
+      var t = (((now + k * 600) % 1200)) / 1200;
+      var r = (baseR || PORT_R) + 2 + t * 16;
+      ctx.save();
+      ctx.globalAlpha = (1 - t) * 0.9;
+      ctx.strokeStyle = color; ctx.lineWidth = 2;
+      ctx.shadowBlur = 12; ctx.shadowColor = color;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // figure out the next action the player should take, for guided hints
+  function nextHint(state) {
+    if (state.gates.length === 0) {
+      var c = GAME.paletteCells[0];
+      if (!c) return null;
+      return { step: 'place', text: '① DRAG a gate onto the board',
+               targets: [{ x: c.x + c.w / 2, y: c.y + c.h / 2, r: 28 }] };
+    }
+    // any gate input still unconnected? -> start a wire from a source
+    for (var i = 0; i < state.gates.length; i++) {
+      var g = state.gates[i];
+      var n = (g.type === 'NOT') ? 1 : 2;
+      for (var p = 0; p < n; p++) {
+        if (!Engine.feedingWire(state, g.id, p)) {
+          var srcs = state.inputs.map(function (pin) { return { x: pin.x, y: pin.y, r: PORT_R }; });
+          return { step: 'wireSrc', text: '② CLICK a glowing ◉ source, then a gate input', targets: srcs };
+        }
+      }
+    }
+    // gate inputs wired, but an output pin still needs connecting
+    for (var o = 0; o < state.outputs.length; o++) {
+      if (!Engine.feedingWire(state, state.outputs[o].id, 0)) {
+        var outs = state.gates.map(function (gg) { return gateOutPortPos(gg); }).map(function (q) { return { x: q.x, y: q.y, r: PORT_R }; });
+        return { step: 'wireOut', text: '③ CLICK a gate’s ◉ output, then the result port', targets: outs };
+      }
+    }
+    return null;
+  }
+
+  function drawHints(ctx, W, H, now) {
+    var state = GAME.state;
+    if (GAME.verify && GAME.verify.solved) return;
+    if (GAME.levelIdx <= 1) {
+      var h = nextHint(state);
+      if (!h) return;
+      for (var i = 0; i < h.targets.length; i++)
+        pulseRing(ctx, h.targets[i].x, h.targets[i].y, COL.magenta, now, h.targets[i].r);
+      var b = boardRect(W, H);
+      label(ctx, h.text, b.x + b.w / 2, 36, 11, COL.cyan);
+    } else {
+      // gentle nudge on higher levels: outputs need wiring
+      for (var o = 0; o < state.outputs.length; o++) {
+        if (!Engine.feedingWire(state, state.outputs[o].id, 0))
+          pulseRing(ctx, state.outputs[o].x, state.outputs[o].y, COL.amber, now, PORT_R);
+      }
+    }
   }
 
   function draw(ctx, W, H, now) {
@@ -295,6 +364,7 @@ var Render = (function () {
 
     drawPalette(ctx, H, level);
     drawTable(ctx, W, H, level, GAME.verify, state);
+    drawHints(ctx, W, H, now);
 
     // ghost gate being dragged from palette
     if (GAME.mode === 'dragNew') {
