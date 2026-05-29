@@ -18,9 +18,19 @@ var bgCanvas, bgCtx;
 
 function $(id) { return document.getElementById(id); }
 function show(id) {
-  var screens = ['boot', 'menu', 'how', 'levelselect', 'game'];
+  var screens = ['boot', 'menu', 'how', 'levelselect', 'options', 'game'];
   for (var i = 0; i < screens.length; i++) $(screens[i]).classList.add('hidden');
   $(id).classList.remove('hidden');
+}
+
+// sync all music/SFX toggle buttons (Options menu + in-game HUD) to current state
+function refreshAudioBtns() {
+  var m = Audio8.isMusicOn(), s = Audio8.isSfxOn();
+  function set(id, label, on) { var e = $(id); if (!e) return; e.textContent = label; e.classList.toggle('off', !on); }
+  set('opt-music', 'MUSIC: ' + (m ? 'ON' : 'OFF'), m);
+  set('opt-sfx', 'SOUND FX: ' + (s ? 'ON' : 'OFF'), s);
+  set('btn-music', '♪ MUSIC ' + (m ? 'ON' : 'OFF'), m);
+  set('btn-sfx', '♪ FX ' + (s ? 'ON' : 'OFF'), s);
 }
 
 // ---------- canvas sizing ----------
@@ -576,11 +586,13 @@ window.addEventListener('load', function () {
     GAME.solvedShown = false; GAME.wasSolved = false;
     Audio8.play('cut'); recompute();
   };
-  $('btn-mute').onclick = function () {
-    var m = Audio8.toggleMute();
-    $('btn-mute').textContent = m ? '♪ OFF' : '♪ ON';
-  };
-  $('btn-mute').textContent = Audio8.isMuted() ? '♪ OFF' : '♪ ON';
+  // audio toggles (Options menu + in-game HUD share the same state)
+  $('btn-options').onclick = function () { Audio8.init(); refreshAudioBtns(); show('options'); };
+  $('opt-music').onclick = function () { Audio8.init(); Audio8.toggleMusic(); refreshAudioBtns(); };
+  $('opt-sfx').onclick = function () { Audio8.init(); Audio8.toggleSfx(); Audio8.play('blip'); refreshAudioBtns(); };
+  $('btn-music').onclick = function () { Audio8.toggleMusic(); refreshAudioBtns(); };
+  $('btn-sfx').onclick = function () { Audio8.toggleSfx(); Audio8.play('blip'); refreshAudioBtns(); };
+  refreshAudioBtns();
 
   $('btn-next').onclick = function () { $('win').classList.add('hidden'); loadLevel(GAME.levelIdx + 1); };
   $('btn-retry').onclick = function () {

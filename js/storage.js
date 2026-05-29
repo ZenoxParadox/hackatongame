@@ -25,8 +25,11 @@ var Store = (function () {
       save();
     },
     solvedCount: function () { return Object.keys(data.solved).length; },
-    isMuted: function () { return !!data.muted; },
-    setMuted: function (m) { data.muted = !!m; save(); },
-    reset: function () { data = { solved: {}, muted: false, seenBoot: false }; save(); }
+    // audio prefs — default ON when never set
+    musicOn: function () { return data.musicOn !== false; },
+    sfxOn: function () { return data.sfxOn !== false; },
+    setMusicOn: function (b) { data.musicOn = !!b; save(); },
+    setSfxOn: function (b) { data.sfxOn = !!b; save(); },
+    reset: function () { data = { solved: {} }; save(); }
   };
 })();

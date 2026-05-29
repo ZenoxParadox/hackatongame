@@ -6,33 +6,35 @@ var Audio8 = (function () {
   var sfxGain = null;
   var drumGain = null;
   var padGain = null;
-  var muted = Store.isMuted();
+  var musicOn = Store.musicOn();
+  var sfxOn = Store.sfxOn();
   var musicTimer = null;
   var step = 0;
+
+  // base levels for each bus (0 = muted)
+  var LVL = { music: 0.16, pad: 0.09, drum: 0.35, sfx: 0.5 };
 
   function init() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
     var AC = window.AudioContext || window.webkitAudioContext;
     ctx = new AC();
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.9;
+    master.gain.value = 0.9;
     master.connect(ctx.destination);
 
-    musicGain = ctx.createGain();
-    musicGain.gain.value = 0.16;
-    musicGain.connect(master);
+    musicGain = ctx.createGain(); musicGain.connect(master);
+    padGain = ctx.createGain(); padGain.connect(master);
+    drumGain = ctx.createGain(); drumGain.connect(master);
+    sfxGain = ctx.createGain(); sfxGain.connect(master);
+    applyLevels();
+  }
 
-    padGain = ctx.createGain();
-    padGain.gain.value = 0.09;
-    padGain.connect(master);
-
-    drumGain = ctx.createGain();
-    drumGain.gain.value = 0.35;
-    drumGain.connect(master);
-
-    sfxGain = ctx.createGain();
-    sfxGain.gain.value = 0.5;
-    sfxGain.connect(master);
+  function applyLevels() {
+    if (!ctx) return;
+    musicGain.gain.value = musicOn ? LVL.music : 0;
+    padGain.gain.value = musicOn ? LVL.pad : 0;
+    drumGain.gain.value = musicOn ? LVL.drum : 0;
+    sfxGain.gain.value = sfxOn ? LVL.sfx : 0;
   }
 
   // --- one-shot tone helper ---
@@ -202,16 +204,17 @@ var Audio8 = (function () {
   }
   function stopMusic() { if (musicTimer) { clearInterval(musicTimer); musicTimer = null; } }
 
-  function setMuted(m) {
-    muted = m; Store.setMuted(m);
-    if (master) master.gain.value = m ? 0 : 0.9;
-  }
-  function toggleMute() { setMuted(!muted); return muted; }
+  function setMusicOn(b) { musicOn = !!b; Store.setMusicOn(musicOn); applyLevels(); }
+  function setSfxOn(b) { sfxOn = !!b; Store.setSfxOn(sfxOn); applyLevels(); }
+  function toggleMusic() { setMusicOn(!musicOn); return musicOn; }
+  function toggleSfx() { setSfxOn(!sfxOn); return sfxOn; }
 
   return {
     init: init, play: play,
     startMusic: startMusic, stopMusic: stopMusic,
-    setMuted: setMuted, toggleMute: toggleMute,
-    isMuted: function () { return muted; }
+    setMusicOn: setMusicOn, setSfxOn: setSfxOn,
+    toggleMusic: toggleMusic, toggleSfx: toggleSfx,
+    isMusicOn: function () { return musicOn; },
+    isSfxOn: function () { return sfxOn; }
   };
 })();

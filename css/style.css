@@ -165,6 +165,10 @@ h2 { font-size: 28px; color: var(--cyan); text-shadow: 0 0 10px var(--cyan); mar
 }
 .mini-btn:hover { background: var(--green); color: #000; }
 
+/* audio toggles in the OFF state read as dimmed/struck */
+.big-btn.off, .mini-btn.off { color: var(--green-dim); border-color: var(--green-dim); text-shadow: none; opacity: 0.7; }
+.big-btn.off:hover, .mini-btn.off:hover { background: var(--green-dim); color: #000; }
+
 #board { flex: 1; width: 100%; display: block; image-rendering: pixelated; }
 
 #coach {

@@ -26,8 +26,19 @@
       <button id="btn-play" class="big-btn">▶ PLAY</button>
       <button id="btn-levels" class="big-btn">≡ LEVEL SELECT</button>
       <button id="btn-how" class="big-btn">? HOW TO PLAY</button>
+      <button id="btn-options" class="big-btn">♪ OPTIONS</button>
     </div>
     <p class="credit">a logic-gate puzzler · est. 198X</p>
+  </div>
+
+  <!-- Options -->
+  <div id="options" class="screen hidden">
+    <h2>OPTIONS</h2>
+    <div class="menu-btns">
+      <button id="opt-music" class="big-btn">MUSIC: ON</button>
+      <button id="opt-sfx" class="big-btn">SOUND FX: ON</button>
+    </div>
+    <button class="big-btn back-btn">◂ BACK</button>
   </div>
 
   <!-- How to play -->
@@ -61,7 +72,8 @@
       <span id="hud-status">○ INCOMPLETE</span>
       <span class="hud-spacer"></span>
       <button id="btn-reset" class="mini-btn">⟲ RESET</button>
-      <button id="btn-mute" class="mini-btn">♪ ON</button>
+      <button id="btn-music" class="mini-btn">♪ MUSIC ON</button>
+      <button id="btn-sfx" class="mini-btn">♪ FX ON</button>
       <button id="btn-quit" class="mini-btn">✕ MENU</button>
     </div>
     <canvas id="board"></canvas>

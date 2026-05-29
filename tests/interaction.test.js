@@ -1,7 +1,8 @@
 const fs = require('fs');
 // ---- minimal DOM/browser stubs ----
 function mkClassList(){ const s=new Set(['hidden']); return {
-  add:(c)=>s.add(c), remove:(c)=>s.delete(c), contains:(c)=>s.has(c), _s:s }; }
+  add:(c)=>s.add(c), remove:(c)=>s.delete(c), contains:(c)=>s.has(c),
+  toggle:(c,on)=>{ if(on===undefined) on=!s.has(c); on?s.add(c):s.delete(c); return on; }, _s:s }; }
 const els={};
 function el(id){ if(!els[id]) els[id]={id,classList:mkClassList(),style:{},textContent:'',
   set onclick(f){this._click=f}, get onclick(){return this._click},
