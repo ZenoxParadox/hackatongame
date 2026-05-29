@@ -155,11 +155,10 @@ var Audio8 = (function () {
     if (beat === 0) tone(BASS[ci], 0.28, 'triangle', musicGain, 0.6);
     if (beat === 2) tone(BASS[ci] * 2, 0.14, 'triangle', musicGain, 0.26);
 
-    // the ONE melodic voice: a gentle square arpeggio
+    // the ONE melodic voice: a gentle square arpeggio (the "pings")
     tone(CHORD[ci][ARP[beat]], 0.14, 'square', musicGain, 0.24);
 
-    // soft pad on each chord change (harmonic bed, not a second melody)
-    if (beat === 0) pad(CHORD[ci]);
+    // (no sustained pad — it produced a continuous "harmonic hum")
 
     step = (step + 1) % 32;
   }
