@@ -89,7 +89,7 @@ var Audio8 = (function () {
   var STEP_MS = 150;
   var N = { r: null,
     B3: 246.94, C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00,
-    A4: 440, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25 };
+    A4: 440, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99 };
   var R = null;
   // phrase A — rising, over Am - F - C - G
   var barA1 = [N.E4, R, N.A4, R, N.C5, R, N.B4, R, N.A4, R, N.G4, R, N.A4, R, R, R];
@@ -101,10 +101,22 @@ var Audio8 = (function () {
   var barB2 = [N.G4, R, N.D4, R, N.G4, R, N.B4, R, N.A4, R, N.G4, R, N.D4, R, R, R];
   var barB3 = [N.F4, R, N.C4, R, N.F4, R, N.A4, R, N.G4, R, N.F4, R, N.C4, R, R, R];
   var barB4 = [N.E4, R, N.B3, R, N.E4, R, N.G4, R, N.B4, R, N.E4, R, N.E4, R, R, R];
-  var MELODY = barA1.concat(barA2, barA3, barA4, barB1, barB2, barB3, barB4);
-  // bass root per bar (8 bars): A1 F1 C2 G1 / A1 G1 F1 E1
-  var BASS_ROOTS = [55, 43.65, 65.41, 49, 55, 49, 43.65, 41.20];
-  var LOOP = 128;
+  // phrase C — bright & high, over C - G - Am - F
+  var barC1 = [N.C5, R, N.E5, R, N.G5, R, N.E5, R, N.C5, R, N.G4, R, N.C5, R, R, R];
+  var barC2 = [N.D5, R, N.G5, R, N.B4, R, N.D5, R, N.G4, R, N.D5, R, N.G4, R, R, R];
+  var barC3 = [N.A4, R, N.C5, R, N.E5, R, N.C5, R, N.A4, R, N.E4, R, N.A4, R, R, R];
+  var barC4 = [N.F4, R, N.A4, R, N.C5, R, N.A4, R, N.F4, R, N.C5, R, N.F4, R, R, R];
+  // FILL — 16th-note run (notes on EVERY step = twice as fast), launches the loop
+  var barFILL = [N.A4, N.B4, N.C5, N.D5, N.E5, N.D5, N.C5, N.B4,
+                 N.A4, N.G4, N.F4, N.E4, N.F4, N.G4, N.A4, N.B4];
+  // 16 bars: A(4) + B(4) + C(4) + B-reprise(3) + FILL(1)  ~38s loop
+  var MELODY = barA1.concat(barA2, barA3, barA4, barB1, barB2, barB3, barB4,
+                            barC1, barC2, barC3, barC4, barB1, barB2, barB3, barFILL);
+  // bass root per bar (16)
+  var BASS_ROOTS = [55, 43.65, 65.41, 49, 55, 49, 43.65, 41.20,
+                    65.41, 49, 55, 43.65, 55, 49, 43.65, 55];
+  var FILL_BAR = 15;
+  var LOOP = 256;
 
   // soft kick: pitch-drop sine thump
   function kick(delay) {
@@ -151,12 +163,14 @@ var Audio8 = (function () {
   function tick() {
     if (!ctx) return;
     var inBar = step % 16;       // position within the current bar
-    var bar = Math.floor(step / 16) % 8;
+    var bar = Math.floor(step / 16) % 16;
     var beat = Math.floor(inBar / 4);
+    var isFill = (bar === FILL_BAR);
 
-    // light, unobtrusive drums: kick on the downbeats, soft offbeat hats
-    if (inBar === 0 || inBar === 8) kick(0);
-    if (inBar % 4 === 2) hat(0, 0.11);
+    // drums: kick on downbeats, soft offbeat hats — fill bar adds a hat roll
+    if (inBar === 0 || inBar === 8 || (isFill && inBar === 4) || (isFill && inBar === 12)) kick(0);
+    if (isFill) { if (inBar % 2 === 1) hat(0, 0.12); }
+    else if (inBar % 4 === 2) hat(0, 0.11);
 
     // bouncing bass: root - fifth - octave - fifth across the bar
     if (inBar % 4 === 0) {
@@ -165,10 +179,10 @@ var Audio8 = (function () {
       tone(bf, 0.22, 'triangle', musicGain, 0.5);
     }
 
-    // the melody: staccato square "pings", longer note at each phrase end
+    // the melody: staccato square "pings". Fill bar = fast 16ths, no breath.
     var note = MELODY[step];
     if (note) {
-      var dur = (inBar === 12) ? 0.34 : 0.16; // hold the phrase-ending note
+      var dur = isFill ? 0.11 : (inBar === 12 ? 0.34 : 0.16);
       tone(note, dur, 'square', musicGain, 0.26);
     }
 
