@@ -116,7 +116,8 @@ var Audio8 = (function () {
   var BASS_ROOTS = [55, 43.65, 65.41, 49, 55, 49, 43.65, 41.20,
                     65.41, 49, 55, 43.65, 55, 49, 43.65, 55];
   var FILL_BAR = 15;
-  var LOOP = 256;
+  var TAIL = 6;                       // ~0.9s of silence after the fill, before looping
+  var LOOP = 256 + TAIL;              // MELODY is 256 steps; the rest is the breath
 
   // soft kick: pitch-drop sine thump
   function kick(delay) {
@@ -162,28 +163,31 @@ var Audio8 = (function () {
 
   function tick() {
     if (!ctx) return;
-    var inBar = step % 16;       // position within the current bar
-    var bar = Math.floor(step / 16) % 16;
-    var beat = Math.floor(inBar / 4);
-    var isFill = (bar === FILL_BAR);
+    // steps past the melody are the silent tail — play nothing, just count down
+    if (step < MELODY.length) {
+      var inBar = step % 16;       // position within the current bar
+      var bar = Math.floor(step / 16) % 16;
+      var beat = Math.floor(inBar / 4);
+      var isFill = (bar === FILL_BAR);
 
-    // drums: kick on downbeats, soft offbeat hats — fill bar adds a hat roll
-    if (inBar === 0 || inBar === 8 || (isFill && inBar === 4) || (isFill && inBar === 12)) kick(0);
-    if (isFill) { if (inBar % 2 === 1) hat(0, 0.12); }
-    else if (inBar % 4 === 2) hat(0, 0.11);
+      // drums: kick on downbeats, soft offbeat hats — fill bar adds a hat roll
+      if (inBar === 0 || inBar === 8 || (isFill && inBar === 4) || (isFill && inBar === 12)) kick(0);
+      if (isFill) { if (inBar % 2 === 1) hat(0, 0.12); }
+      else if (inBar % 4 === 2) hat(0, 0.11);
 
-    // bouncing bass: root - fifth - octave - fifth across the bar
-    if (inBar % 4 === 0) {
-      var root = BASS_ROOTS[bar];
-      var bf = [root, root * 1.5, root * 2, root * 1.5][beat];
-      tone(bf, 0.22, 'triangle', musicGain, 0.5);
-    }
+      // bouncing bass: root - fifth - octave - fifth across the bar
+      if (inBar % 4 === 0) {
+        var root = BASS_ROOTS[bar];
+        var bf = [root, root * 1.5, root * 2, root * 1.5][beat];
+        tone(bf, 0.22, 'triangle', musicGain, 0.5);
+      }
 
-    // the melody: staccato square "pings". Fill bar = fast 16ths, no breath.
-    var note = MELODY[step];
-    if (note) {
-      var dur = isFill ? 0.11 : (inBar === 12 ? 0.34 : 0.16);
-      tone(note, dur, 'square', musicGain, 0.26);
+      // the melody: staccato square "pings". Fill bar = fast 16ths, no breath.
+      var note = MELODY[step];
+      if (note) {
+        var dur = isFill ? 0.11 : (inBar === 12 ? 0.34 : 0.16);
+        tone(note, dur, 'square', musicGain, 0.26);
+      }
     }
 
     step = (step + 1) % LOOP;
