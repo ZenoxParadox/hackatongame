@@ -555,6 +555,39 @@ var Render = (function () {
     cap(5, 'WIN', COL.green, 'flip switches to visit every case — turn them all green');
   }
 
+  function drawButton(ctx, r, text, color, hot, dim) {
+    ctx.save();
+    ctx.globalAlpha = dim ? 0.6 : 1;
+    ctx.fillStyle = hot ? color : COL.panel;
+    ctx.strokeStyle = color; ctx.lineWidth = 2;
+    ctx.shadowBlur = hot ? 16 : 8; ctx.shadowColor = color;
+    roundRect(ctx, r.x, r.y, r.w, r.h, 6); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    label(ctx, text, r.x + r.w / 2, r.y + r.h / 2, 11, hot ? '#000' : color);
+  }
+
+  // on-board controls: RUN sits with the goal (top); RESET sits with the board.
+  function drawControls(ctx, W, H, b) {
+    GAME.runBtnRect = null; GAME.resetBtnRect = null;
+    if (GAME.solvedShown) return;
+    var inR = (typeof inRect === 'function') ? inRect : function () { return false; };
+
+    // RUN — centered under THE GOAL strip
+    var cx = b.x + b.w / 2;
+    var failed = GAME.results && GAME.results.indexOf(false) >= 0;
+    var runText = GAME.run ? 'TESTING…' : (failed ? '▶ RUN AGAIN' : '▶ RUN');
+    var rr = { x: cx - 72, y: 70, w: 144, h: 32 };
+    var rhot = !GAME.run && GAME.mode === 'idle' && inR(GAME.ptr, rr);
+    drawButton(ctx, rr, runText, GAME.run ? COL.greenDim : COL.cyan, rhot, !!GAME.run);
+    GAME.runBtnRect = rr;
+
+    // RESET — bottom-left, part of the board
+    var er = { x: b.x + 16, y: H - 44, w: 96, h: 28 };
+    var ehot = GAME.mode === 'idle' && inR(GAME.ptr, er);
+    drawButton(ctx, er, '⟲ RESET', COL.greenDim, ehot, false);
+    GAME.resetBtnRect = er;
+  }
+
   function draw(ctx, W, H, now) {
     var state = GAME.state, level = GAME.level;
     ctx.clearRect(0, 0, W, H);
@@ -596,6 +629,7 @@ var Render = (function () {
     drawPalette(ctx, H, level);
     drawCaseStrip(ctx, W, H, state, GAME.verify);
     drawHints(ctx, W, H, now);
+    drawControls(ctx, W, H, b);
 
     // ghost gate being dragged from palette
     if (GAME.mode === 'dragNew') {

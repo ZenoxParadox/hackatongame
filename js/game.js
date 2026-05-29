@@ -10,9 +10,19 @@ var GAME = {
   paletteCells: [],
   eval: null, verify: null,
   run: null, results: null,
+  runBtnRect: null, resetBtnRect: null,
   wasSolved: false, solvedShown: false,
   nextId: 1
 };
+
+function inRect(p, r) { return !!(r && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h); }
+function doReset() {
+  cancelRun();
+  GAME.state.gates = []; GAME.state.wires = [];
+  GAME.state.inputs.forEach(function (p) { p.value = false; });
+  GAME.solvedShown = false; GAME.wasSolved = false;
+  Audio8.play('cut'); recompute();
+}
 
 var canvas, ctx, dpr = 1;
 var bgCanvas, bgCtx;
@@ -162,7 +172,6 @@ function loadLevel(idx) {
   $('hud-name').textContent = lv.name;
   $('level-desc').textContent = '';     // goal now lives visually in the case strip
   $('coach').classList.add('hidden');   // no tutorial — the levels teach themselves
-  $('btn-check').style.display = lv.live ? 'none' : '';  // RUN only on multi-case levels
   show('game');      // reveal first so the canvas has real dimensions...
   resize();          // ...then size the backing store + lay out pins
   recompute();
@@ -468,8 +477,12 @@ function ptrPos(e) {
 
 function onDown(e) {
   Audio8.init();
-  if (GAME.run) return; // ignore board input while a RUN is animating
-  var p = ptrPos(e); GAME.ptr = p; GAME.downPos = p; GAME.moved = false;
+  var p = ptrPos(e); GAME.ptr = p;
+  // on-board controls
+  if (inRect(p, GAME.runBtnRect)) { if (!GAME.run && !GAME.solvedShown) startRun(); return; }
+  if (inRect(p, GAME.resetBtnRect)) { doReset(); return; }
+  if (GAME.run) return; // ignore board edits while a RUN is animating
+  GAME.downPos = p; GAME.moved = false;
   GAME.pendingToggle = null;
 
   // palette
@@ -636,8 +649,9 @@ function loop(now) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     FX.drawFlash(ctx, W(), H());
     // cursor hint
+    var overBtn = inRect(GAME.ptr, GAME.runBtnRect) || inRect(GAME.ptr, GAME.resetBtnRect);
     canvas.style.cursor = (GAME.mode === 'wiring') ? 'cell'
-      : (GAME.hoverGate || GAME.hoverPalette >= 0) ? 'pointer' : 'crosshair';
+      : (overBtn || GAME.hoverGate || GAME.hoverPalette >= 0) ? 'pointer' : 'crosshair';
   }
   requestAnimationFrame(loop);
 }
@@ -658,14 +672,6 @@ window.addEventListener('load', function () {
   for (var i = 0; i < backs.length; i++) backs[i].onclick = function () { show('menu'); };
 
   $('btn-quit').onclick = function () { cancelRun(); gotoMenu(); };
-  $('btn-reset').onclick = function () {
-    cancelRun();
-    GAME.state.gates = []; GAME.state.wires = [];
-    GAME.state.inputs.forEach(function (p) { p.value = false; });
-    GAME.solvedShown = false; GAME.wasSolved = false;
-    Audio8.play('cut'); recompute();
-  };
-  $('btn-check').onclick = function () { Audio8.init(); startRun(); };
   // audio toggles (Options menu + in-game HUD share the same state)
   $('btn-options').onclick = function () { Audio8.init(); refreshAudioBtns(); show('options'); };
   $('opt-music').onclick = function () { Audio8.init(); Audio8.toggleMusic(); refreshAudioBtns(); };
