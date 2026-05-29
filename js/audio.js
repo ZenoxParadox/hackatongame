@@ -116,7 +116,7 @@ var Audio8 = (function () {
   var BASS_ROOTS = [55, 43.65, 65.41, 49, 55, 49, 43.65, 41.20,
                     65.41, 49, 55, 43.65, 55, 49, 43.65, 55];
   var FILL_BAR = 15;
-  var TAIL = 6;                       // ~0.9s of silence after the fill, before looping
+  var TAIL = 3;                       // ~0.45s of silence after the fill, before looping
   var LOOP = 256 + TAIL;              // MELODY is 256 steps; the rest is the breath
 
   // soft kick: pitch-drop sine thump
