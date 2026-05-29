@@ -172,47 +172,57 @@ function loadLevel(idx) {
   Audio8.startMusic();
 }
 
-// ---------- step-by-step coach (first level) ----------
-var COACH_STEPS = [
-  { manual: true, text: 'Meet your parts: the SWITCH on the left, the LAMP on the right. Your job — make the lamp obey the GOAL panel. Right now the lamp is dead. Let’s wire it to life!' },
-  { text: 'STEP 1 — DRAG the NOT gate from the palette onto the board. A gate is a tiny decision-maker.',
-    done: function (s) { return s.gates.length > 0; } },
-  { text: 'STEP 2 — Feed the switch IN: click the switch’s ◉ port, then the gate’s left port.',
-    done: function (s) {
-      for (var i = 0; i < s.gates.length; i++) {
-        var w = Engine.feedingWire(s, s.gates[i].id, 0);
-        if (w && /^in/.test(w.from.node)) return true;
-      }
-      return false;
-    } },
-  { text: 'STEP 3 — Now connect the gate’s ◉ output to the LAMP. Watch: a glowing wire = electricity flowing = a “1”.',
-    done: function (s) { return !!Engine.feedingWire(s, s.outputs[0].id, 0); } },
-  { manual: true, text: '⚡ The lamp lit up! The NOT gate flips the signal, so the lamp shows the OPPOSITE of the switch. It now matches the goal for every setting — you’ll see VERIFIED. That’s the whole game!' }
-];
+// ---------- step-by-step coach (first two levels) ----------
+function gateFedByInput(s) {
+  for (var i = 0; i < s.gates.length; i++) {
+    var w = Engine.feedingWire(s, s.gates[i].id, 0);
+    if (w && /^in/.test(w.from.node)) return true;
+  }
+  return false;
+}
+function lampWired(s) { return !!Engine.feedingWire(s, s.outputs[0].id, 0); }
+
+var COACH_BY_LEVEL = {
+  // Level 0 — CONNECT: their intuition ("just wire it") is the whole answer
+  0: [
+    { manual: true, text: 'Two parts: a SWITCH on the left, a LAMP on the right. GOAL: make the lamp simply COPY the switch. You don’t need any gates — just a wire!' },
+    { text: 'Draw a wire: click the switch’s ◉ port (right side), then the lamp’s ◉ port (left side).', done: lampWired },
+    { manual: true, text: 'That’s it — the wire carries the switch’s signal to the lamp. Flip the switch a few times: the lamp follows. The GOAL panel shows ✓ for every setting. You win!' }
+  ],
+  // Level 1 — NOT: a plain wire copies; you need a gate to FLIP
+  1: [
+    { manual: true, text: 'New GOAL: the lamp must be the OPPOSITE of the switch (ON when the switch is OFF). A plain wire would only copy it — so this time you need a GATE that flips the signal.' },
+    { text: 'STEP 1 — Drag the NOT gate from the palette onto the board.', done: function (s) { return s.gates.length > 0; } },
+    { text: 'STEP 2 — Wire the switch INTO the gate: switch ◉ port, then the gate’s left port.', done: gateFedByInput },
+    { text: 'STEP 3 — Wire the gate’s ◉ output to the LAMP.', done: lampWired },
+    { manual: true, text: '⚡ The lamp now shows the OPPOSITE of the switch — the NOT gate flipped it. It matches the goal for every setting. That’s the whole game: wire gates so the lamp obeys the goal!' }
+  ]
+};
 
 function startCoach(idx) {
-  var on = (idx === 0);
-  GAME.tut = { active: on, step: 0 };
+  var steps = COACH_BY_LEVEL[idx];
+  GAME.tut = { active: !!steps, step: 0, steps: steps || [] };
   var el = $('coach');
-  if (!on) { el.classList.add('hidden'); return; }
+  if (!steps) { el.classList.add('hidden'); return; }
   el.classList.remove('hidden');
   updateCoach();
 }
 
 function updateCoach() {
   if (!GAME.tut || !GAME.tut.active) return;
-  var step = COACH_STEPS[GAME.tut.step];
+  var steps = GAME.tut.steps;
+  var step = steps[GAME.tut.step];
   if (!step) { $('coach').classList.add('hidden'); GAME.tut.active = false; return; }
   $('coach-text').textContent = step.text;
   var btn = $('coach-btn');
-  if (step.manual) { btn.textContent = (GAME.tut.step === COACH_STEPS.length - 1) ? 'GOT IT ✓' : 'NEXT ▸'; btn.style.display = ''; }
+  if (step.manual) { btn.textContent = (GAME.tut.step === steps.length - 1) ? 'GOT IT ✓' : 'NEXT ▸'; btn.style.display = ''; }
   else { btn.style.display = 'none'; }
 }
 
 function coachNext() {
   if (!GAME.tut || !GAME.tut.active) return;
   GAME.tut.step++;
-  if (GAME.tut.step >= COACH_STEPS.length) { $('coach').classList.add('hidden'); GAME.tut.active = false; return; }
+  if (GAME.tut.step >= GAME.tut.steps.length) { $('coach').classList.add('hidden'); GAME.tut.active = false; return; }
   updateCoach();
 }
 
@@ -221,7 +231,7 @@ function tutCheck() {
   if (!GAME.tut || !GAME.tut.active) return;
   var guard = 0;
   while (guard++ < 10) {
-    var step = COACH_STEPS[GAME.tut.step];
+    var step = GAME.tut.steps[GAME.tut.step];
     if (!step || step.manual || !step.done) break;
     if (step.done(GAME.state)) { GAME.tut.step++; updateCoach(); Audio8.play('blip'); }
     else break;

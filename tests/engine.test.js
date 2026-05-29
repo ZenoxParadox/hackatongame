@@ -72,7 +72,7 @@ let r=Engine.evalCircuit(s,[false]);
 check('cycle does not crash + flagged invalid', r.ok===false);
 
 // --- full adder par check exists ---
-check('all 8 levels present', LEVELS.length===8);
+check('all 9 levels present', LEVELS.length===9);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

@@ -3,6 +3,15 @@
 // goal: plain-English objective (switch/lamp framing) shown prominently.
 var LEVELS = [
   {
+    id: 'wire', name: 'CONNECT',
+    goal: 'Connect the switch straight to the lamp, so the lamp COPIES the switch.',
+    desc: 'A wire carries a signal as-is. No gate needed here — just connect them.',
+    inputs: ['A'], outputs: ['Y'],
+    gates: [], par: 0,
+    fn: function (i) { return [i[0]]; },
+    fact: 'A bare wire just passes a signal along — engineers call that a "buffer". You made the lamp obey the switch. Next: making it do something CLEVER.'
+  },
+  {
     id: 'not', name: 'INVERTER',
     goal: 'Make the LAMP turn ON when the switch is OFF — and OFF when it is ON.',
     desc: 'A NOT gate flips its input: 0 becomes 1, 1 becomes 0.',

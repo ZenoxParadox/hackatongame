@@ -39,8 +39,8 @@ let pass=0, fail=0;
 const ck=(n,c)=>{ c?(pass++,console.log('  ✓ '+n)):(fail++,console.log('  ✗ FAIL: '+n)); };
 const ev=(x,y)=>({clientX:x,clientY:y});
 
-// load level 0 (NOT)
-loadLevel(0);
+// load the NOT level (now index 1; index 0 is the CONNECT intro)
+loadLevel(levelIndex('not'));
 ck('level loaded, board sized', canvas.width>0 && GAME.state.inputs.length===1);
 
 // mirror what Render.drawPalette computes (paletteCells) so hitPalette works

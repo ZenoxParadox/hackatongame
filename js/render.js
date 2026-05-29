@@ -163,6 +163,11 @@ var Render = (function () {
       label(ctx, type, cell.x + cell.w / 2, cell.y + cell.h / 2, type.length > 3 ? 11 : 14, COL.green);
       y += 62;
     }
+    if (level.gates.length === 0) {
+      label(ctx, 'no gates', PALETTE_W / 2, 110, 8, COL.amber);
+      label(ctx, 'needed —', PALETTE_W / 2, 124, 8, COL.amber);
+      label(ctx, 'just wire!', PALETTE_W / 2, 138, 8, COL.amber);
+    }
   }
 
   // a physical toggle switch (the input)
@@ -186,35 +191,40 @@ var Render = (function () {
     port(ctx, p.x, p.y, on, COL.amber);
   }
 
-  // a lightbulb (the output)
-  function drawLamp(ctx, o, on) {
-    var cx = o.x + 30, cy = o.y;
+  // a lightbulb (the output). `want` = what it should be for the CURRENT switches.
+  function drawLamp(ctx, o, on, want) {
+    var cx = o.x + 34, cy = o.y;
     ctx.save();
     // rays when lit
     if (on) {
-      ctx.strokeStyle = COL.amber; ctx.lineWidth = 2; ctx.shadowBlur = 12; ctx.shadowColor = COL.amber;
+      ctx.strokeStyle = '#ffe07a'; ctx.lineWidth = 2; ctx.shadowBlur = 12; ctx.shadowColor = COL.amber;
       for (var r = 0; r < 8; r++) {
         var a = r * Math.PI / 4;
         ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(a) * 20, cy + Math.sin(a) * 20);
-        ctx.lineTo(cx + Math.cos(a) * 27, cy + Math.sin(a) * 27);
+        ctx.moveTo(cx + Math.cos(a) * 19, cy + Math.sin(a) * 19);
+        ctx.lineTo(cx + Math.cos(a) * 26, cy + Math.sin(a) * 26);
         ctx.stroke();
       }
     }
-    // glass bulb
-    ctx.shadowBlur = on ? 26 : 5; ctx.shadowColor = on ? '#ffe07a' : COL.greenDim;
-    ctx.fillStyle = on ? '#ffe07a' : COL.panel;
+    // glass bulb (clean — no filament that looks like a letter)
+    ctx.shadowBlur = on ? 28 : 5; ctx.shadowColor = on ? '#ffe07a' : COL.greenDim;
+    ctx.fillStyle = on ? '#ffe680' : COL.panel;
     ctx.strokeStyle = on ? COL.amber : COL.cyan; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(cx, cy, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    // filament
-    ctx.strokeStyle = on ? '#a05a00' : COL.greenDim; ctx.lineWidth = 2; ctx.shadowBlur = 0;
-    ctx.beginPath(); ctx.moveTo(cx - 5, cy + 4); ctx.lineTo(cx - 2, cy - 4);
-    ctx.lineTo(cx + 2, cy + 4); ctx.lineTo(cx + 5, cy - 4); ctx.stroke();
-    // base
-    ctx.fillStyle = COL.greenDim;
-    ctx.fillRect(cx - 6, cy + 13, 12, 5);
+    ctx.beginPath(); ctx.arc(cx, cy, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // screw base
+    ctx.fillStyle = on ? COL.amber : COL.greenDim; ctx.shadowBlur = 0;
+    ctx.fillRect(cx - 6, cy + 12, 12, 4);
+    ctx.fillRect(cx - 5, cy + 16, 10, 3);
     ctx.restore();
-    label(ctx, o.name, cx, cy + 30, 9, on ? COL.amber : COL.cyan);
+    // ON / OFF right inside reach
+    label(ctx, on ? 'ON' : 'OFF', cx, cy + 28, 8, on ? COL.amber : COL.greenDim);
+    label(ctx, o.name, cx, cy + 40, 8, COL.cyan);
+    // live "should be" readout vs current switches
+    if (want !== undefined && want !== null) {
+      var ok = (!!on === !!want);
+      label(ctx, ok ? '✓ correct' : ('✗ want ' + (want ? 'ON' : 'OFF')),
+            cx, cy + 54, 8, ok ? COL.green : COL.red);
+    }
     port(ctx, o.x, o.y, on, COL.cyan);
   }
 
@@ -222,8 +232,12 @@ var Render = (function () {
     var i;
     for (i = 0; i < state.inputs.length; i++)
       drawSwitch(ctx, state.inputs[i], evalRes && evalRes.values[state.inputs[i].id]);
+    // what each lamp SHOULD be for the current switch positions
+    var want = null;
+    if (GAME.level && GAME.level.fn)
+      want = GAME.level.fn(state.inputs.map(function (p) { return !!p.value; }));
     for (i = 0; i < state.outputs.length; i++)
-      drawLamp(ctx, state.outputs[i], evalRes && evalRes.values[state.outputs[i].id]);
+      drawLamp(ctx, state.outputs[i], evalRes && evalRes.values[state.outputs[i].id], want ? want[i] : null);
   }
 
   function drawTable(ctx, W, H, level, verifyRes, state) {
@@ -234,8 +248,9 @@ var Render = (function () {
     ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x0, H); ctx.stroke();
     ctx.restore();
 
-    label(ctx, 'GOAL', x0 + TABLE_W / 2, 26, 12, COL.cyan);
-    label(ctx, 'what the lamp must do', x0 + TABLE_W / 2, 44, 7, COL.greenDim);
+    label(ctx, 'GOAL', x0 + TABLE_W / 2, 24, 12, COL.cyan);
+    label(ctx, 'for each switch setting,', x0 + TABLE_W / 2, 40, 7, COL.greenDim);
+    label(ctx, 'the lamp MUST be:', x0 + TABLE_W / 2, 52, 7, COL.greenDim);
 
     var table = Engine.targetTable(level);
     var ins = level.inputs, outs = level.outputs;
@@ -272,25 +287,32 @@ var Render = (function () {
     ctx.beginPath(); ctx.moveTo(divX, headY - 8); ctx.lineTo(divX, headY + 12 + rowH * table.length); ctx.stroke();
     ctx.restore();
 
+    var fsz = cols >= 5 ? 7 : 8; // ON/OFF shrinks a touch when many columns
     for (var r = 0; r < table.length; r++) {
       var ry = headY + 26 + r * rowH;
       var key = table[r].in.map(function (b) { return b ? 1 : 0; }).join('');
       var isLive = key === liveKey;
       if (isLive) {
         ctx.save();
-        ctx.fillStyle = 'rgba(54,224,255,0.12)';
-        ctx.fillRect(x0 + pad - 4, ry - rowH / 2, TABLE_W - pad * 2 + 8, rowH);
+        ctx.fillStyle = 'rgba(54,224,255,0.14)';
+        ctx.strokeStyle = COL.cyan; ctx.lineWidth = 1;
+        ctx.fillRect(x0 + pad - 6, ry - rowH / 2, TABLE_W - pad * 2 + 12, rowH);
+        ctx.strokeRect(x0 + pad - 6, ry - rowH / 2, TABLE_W - pad * 2 + 12, rowH);
         ctx.restore();
+        label(ctx, '▶', x0 + 7, ry, 9, COL.cyan); // ▶ marks the player's current switches
       }
       for (c = 0; c < ins.length; c++) {
         x = x0 + pad + colW * c + colW / 2;
-        label(ctx, table[r].in[c] ? '1' : '0', x, ry, 11, isLive ? COL.cyan : COL.green);
+        var sv = table[r].in[c];
+        label(ctx, sv ? 'ON' : 'OFF', x, ry, fsz, sv ? COL.amber : COL.greenDim);
       }
+      // little arrow at the divider: switches -> lamp
+      label(ctx, '→', x0 + pad + colW * ins.length, ry, 9, COL.greenDim);
       var rowOk = verifyRes && verifyRes.rows[r] && verifyRes.rows[r].ok;
       for (c = 0; c < outs.length; c++) {
         x = x0 + pad + colW * (ins.length + c) + colW / 2;
         var want = table[r].out[c];
-        label(ctx, want ? '1' : '0', x, ry, 11, COL.amber);
+        label(ctx, want ? 'ON' : 'OFF', x, ry, fsz, want ? '#ffe680' : COL.greenDim);
       }
       // status mark at far right: ✓ ok, ✗ wrong (only once you have circuitry), · empty
       var hasCircuit = state.gates.length > 0 || state.wires.length > 0;
@@ -298,16 +320,17 @@ var Render = (function () {
       if (rowOk) { mark = '✓'; mcol = COL.green; }
       else if (hasCircuit) { mark = '✗'; mcol = COL.red; }
       else { mark = '·'; mcol = COL.greenDim; }
-      label(ctx, mark, x0 + TABLE_W - 10, ry, 11, mcol);
+      label(ctx, mark, x0 + TABLE_W - 9, ry, 10, mcol);
     }
 
-    // footer: live "cases solved" counter
+    // footer: explain the marker + live "cases solved" counter
     var solved = verifyRes && verifyRes.solved;
     var okCount = 0;
     if (verifyRes) for (var rr = 0; rr < verifyRes.rows.length; rr++) if (verifyRes.rows[rr].ok) okCount++;
     var total = table.length;
-    label(ctx, solved ? 'ALL CASES MATCH!' : ('CASES  ' + okCount + ' / ' + total),
-          x0 + TABLE_W / 2, H - 30, 10, solved ? COL.green : COL.amber);
+    label(ctx, '▶ = your switches now', x0 + TABLE_W / 2, H - 48, 7, COL.cyan);
+    label(ctx, solved ? 'ALL ' + total + ' SETTINGS MATCH!' : ('MATCHING  ' + okCount + ' / ' + total),
+          x0 + TABLE_W / 2, H - 30, 9, solved ? COL.green : COL.amber);
   }
 
   // expanding pulse rings to point at what to click next
