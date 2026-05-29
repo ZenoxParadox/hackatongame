@@ -590,8 +590,6 @@ window.addEventListener('load', function () {
   $('btn-options').onclick = function () { Audio8.init(); refreshAudioBtns(); show('options'); };
   $('opt-music').onclick = function () { Audio8.init(); Audio8.toggleMusic(); refreshAudioBtns(); };
   $('opt-sfx').onclick = function () { Audio8.init(); Audio8.toggleSfx(); Audio8.play('blip'); refreshAudioBtns(); };
-  $('btn-music').onclick = function () { Audio8.toggleMusic(); refreshAudioBtns(); };
-  $('btn-sfx').onclick = function () { Audio8.toggleSfx(); Audio8.play('blip'); refreshAudioBtns(); };
   refreshAudioBtns();
 
   $('btn-next').onclick = function () { $('win').classList.add('hidden'); loadLevel(GAME.levelIdx + 1); };
