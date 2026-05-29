@@ -579,12 +579,14 @@ function onSolve() {
   FX.burst(b.x + b.w / 2, b.h / 2, '#3bf08a', 30, 280);
 
   $('win-title').textContent = perfect ? '★ PERFECT CIRCUIT ★' : 'CIRCUIT VERIFIED';
-  $('win-stats').textContent =
-    'TIME ' + fmtTime(GAME.elapsed) + (newRecord && bestBefore != null ? ' ★NEW BEST' : '') +
-    '   ·   BEST ' + fmtTime(best) +
-    '   ·   GATES ' + gates + ' / PAR ' + GAME.level.par + (perfect ? ' ★' : '');
+  var line1 = (newRecord && bestBefore != null)
+    ? ('TIME ' + fmtTime(GAME.elapsed) + '   ★ NEW BEST!')
+    : ('TIME ' + fmtTime(GAME.elapsed) + '   ·   BEST ' + fmtTime(best));
+  var line2 = 'GATES ' + gates + ' / PAR ' + GAME.level.par + (perfect ? '   ★ optimal' : '');
+  $('win-stats').innerHTML = line1 + '<br>' + line2;
   $('win-fact').textContent = GAME.level.fact;
-  $('btn-next').style.display = (GAME.levelIdx < LEVELS.length - 1) ? '' : 'none';
+  // last level: NEXT becomes FINISH (loadLevel past the end returns to the menu)
+  $('btn-next').textContent = (GAME.levelIdx < LEVELS.length - 1) ? '▶ NEXT LEVEL' : '≡ FINISH';
   setTimeout(function () { $('win').classList.remove('hidden'); }, 850);
 }
 
@@ -700,7 +702,6 @@ window.addEventListener('load', function () {
 
   $('btn-next').onclick = function () { $('win').classList.add('hidden'); loadLevel(GAME.levelIdx + 1); };
   $('btn-retry').onclick = function () { $('win').classList.add('hidden'); loadLevel(GAME.levelIdx); };
-  $('btn-tomenu').onclick = function () { gotoMenu(); };
   $('coach-btn').onclick = function () { coachNext(); };
   $('coach-skip').onclick = function () { $('coach').classList.add('hidden'); if (GAME.tut) GAME.tut.active = false; };
 
